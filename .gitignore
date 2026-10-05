@@ -1,0 +1,7 @@
+# Android Studio
+frontend/.idea/
+*.iml
+.gradle/
+local.properties
+**/build/
+.DS_Store
