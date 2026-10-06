@@ -5,3 +5,6 @@ frontend/.idea/
 local.properties
 **/build/
 .DS_Store
+
+backend/node_modules/
+backend/.env
