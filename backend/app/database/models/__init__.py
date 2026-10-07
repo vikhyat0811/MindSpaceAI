@@ -1,0 +1,17 @@
+"""MongoDB collection definitions used by MindSpaceAI."""
+
+from .user import COLLECTION as USERS_COLLECTION
+from .session import COLLECTION as SESSIONS_COLLECTION
+from .eeg_record import COLLECTION as EEG_RECORDS_COLLECTION
+from .analysis_result import COLLECTION as ANALYSIS_RESULTS_COLLECTION
+from .digital_twin import COLLECTION as DIGITAL_TWIN_COLLECTION
+from .application_log import COLLECTION as APPLICATION_LOGS_COLLECTION
+
+__all__ = [
+    "USERS_COLLECTION",
+    "SESSIONS_COLLECTION",
+    "EEG_RECORDS_COLLECTION",
+    "ANALYSIS_RESULTS_COLLECTION",
+    "DIGITAL_TWIN_COLLECTION",
+    "APPLICATION_LOGS_COLLECTION",
+]

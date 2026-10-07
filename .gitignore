@@ -1,4 +1,4 @@
-# Android Studio
+# Android
 frontend/.idea/
 *.iml
 .gradle/
@@ -6,5 +6,8 @@ local.properties
 **/build/
 .DS_Store
 
-backend/node_modules/
-backend/.env
+# Python
+backend/venv/
+__pycache__/
+*.py[cod]
+.env
