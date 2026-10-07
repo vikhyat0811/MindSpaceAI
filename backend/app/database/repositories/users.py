@@ -28,6 +28,7 @@ def create_user(name: str, email: str, password: str, preferences: Optional[dict
 
     result = collection.insert_one(document)
     document["_id"] = result.inserted_id
+    document.pop("passwordHash", None)
     return serialize_document(document)
 
 
