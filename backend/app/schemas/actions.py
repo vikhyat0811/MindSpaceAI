@@ -27,6 +27,8 @@ class ActionRequest(BaseModel):
 
     confirmed: bool = False
     intent_event_id: str | None = None
+    user_id: str | None = None
+    session_id: str | None = None
 
 
 class ActionResponse(BaseModel):

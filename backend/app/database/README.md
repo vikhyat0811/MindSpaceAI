@@ -1,8 +1,12 @@
-# MindSpaceAI Python MongoDB Database Layer
+# MindSpaceAI MongoDB Integration
 
-This folder is the Python/FastAPI database layer converted from the supplied Node.js + Mongoose `db` folder.
+The MongoDB layer is implemented under `app/database/` and is now connected to the FastAPI application without replacing the existing EEG, Temporal Engine, Digital Twin, or Virtual Environment logic.
 
-## Collections preserved
+## Startup
+
+FastAPI attempts to create the required MongoDB indexes during application startup. If MongoDB is temporarily unavailable, the existing non-database APIs still start; check `GET /api/database/health` for the database status.
+
+## Collections
 
 - `users`
 - `sessions`
@@ -11,31 +15,36 @@ This folder is the Python/FastAPI database layer converted from the supplied Nod
 - `digital_twin`
 - `application_logs`
 
-The actual collection name `digital_twin` is intentionally preserved from the supplied implementation.
+## Database endpoints
 
-## Installation
+- `GET /api/database/health`
+- `POST /api/database/indexes`
+- `POST /api/database/sessions`
+- `GET /api/database/sessions/{session_id}`
+- `GET /api/database/sessions/by-public-id/{session_id}`
+- `GET /api/database/users/{user_id}/sessions`
+- `GET /api/database/users/{user_id}/eeg-records`
+- `GET /api/database/sessions/{session_id}/analysis`
+- `GET /api/database/sessions/{session_id}/logs`
+- `GET /api/database/users/{user_id}/digital-twin`
 
-From the `backend` folder:
+## Existing API persistence
 
-```powershell
-pip install pymongo python-dotenv bcrypt
-```
+The existing APIs keep their previous behavior. MongoDB persistence is activated when valid database context is supplied:
 
-Then update `requirements.txt`:
+- EEG prediction: `user_id + session_id` persists an `eeg_records` document and an `analysis_results` document.
+- Temporal processing: `user_id + session_id + eeg_record_id` persists emitted intent events as analysis results.
+- Digital Twin action: `user_id` persists the current twin state after a successful action; adding `session_id` also writes an application log.
 
-```powershell
-pip freeze > requirements.txt
-```
+This keeps the current prototype usable while providing a clean path for Android session/auth integration.
 
-## Environment
+## Configuration
 
-The database layer reads `backend/.env`:
+Set the following in the local `backend/.env` file:
 
 ```env
-MONGODB_URI=your_mongodb_connection_string
+MONGODB_URI=<your MongoDB URI>
 MONGODB_DATABASE=mindspaceai
 ```
 
-## Important
-
-This folder contains the database connection, collection definitions, and repository operations. FastAPI route files should call these repositories; Android should never connect directly to MongoDB.
+Never commit `.env` or real MongoDB credentials. Use `.env.example` as the template.

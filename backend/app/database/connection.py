@@ -2,44 +2,47 @@
 
 import os
 from pathlib import Path
+from typing import Optional
 
 from dotenv import load_dotenv
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
-
-# Load backend/.env regardless of the directory from which the API is started.
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BACKEND_DIR / ".env")
 
-MONGODB_URI = os.getenv("MONGODB_URI")
+MONGODB_URI = os.getenv("MONGODB_URI", "")
 MONGODB_DATABASE = os.getenv("MONGODB_DATABASE", "mindspaceai")
 
-if not MONGODB_URI:
-    raise RuntimeError("MONGODB_URI is not set in backend/.env")
+_client: Optional[MongoClient] = None
+_db = None
 
 
-client = MongoClient(
-    MONGODB_URI,
-    serverSelectionTimeoutMS=10000,
-)
-
-db = client[MONGODB_DATABASE]
+def _get_or_create_client() -> MongoClient:
+    global _client
+    if _client is None:
+        if not MONGODB_URI:
+            raise RuntimeError("MONGODB_URI is not set in backend/.env")
+        _client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=10000)
+    return _client
 
 
 def get_client() -> MongoClient:
     """Return the shared MongoDB client."""
-    return client
+    return _get_or_create_client()
 
 
 def get_database():
     """Return the MindSpaceAI MongoDB database."""
-    return db
-
+    global _db
+    if _db is None:
+        _db = _get_or_create_client()[MONGODB_DATABASE]
+    return _db
 
 
 def ensure_indexes() -> None:
-    """Create the indexes represented by the original Mongoose schemas."""
+    """Create the indexes required by the MindSpaceAI database layer."""
+    db = get_database()
     db["users"].create_index("email", unique=True)
 
     db["sessions"].create_index("userId")
@@ -59,14 +62,27 @@ def ensure_indexes() -> None:
     db["application_logs"].create_index("sessionId")
     db["application_logs"].create_index("timestamp")
 
-def test_connection() -> bool:
-    """Ping MongoDB and print a simple connection result."""
+
+def check_connection() -> dict:
+    """Return a safe MongoDB connectivity/status response."""
     try:
-        client.admin.command("ping")
-        print("MongoDB connection successful.")
-        print(f"Database: {MONGODB_DATABASE}")
-        return True
-    except PyMongoError as error:
-        print("MongoDB connection failed.")
-        print(f"Error: {error}")
-        return False
+        get_client().admin.command("ping")
+        return {
+            "connected": True,
+            "database": MONGODB_DATABASE,
+            "message": "MongoDB connection successful.",
+        }
+    except (PyMongoError, RuntimeError) as error:
+        return {
+            "connected": False,
+            "database": MONGODB_DATABASE,
+            "message": str(error),
+        }
+
+
+def test_connection() -> bool:
+    """Backward-compatible connection test helper."""
+    result = check_connection()
+    print(result["message"])
+    print(f"Database: {MONGODB_DATABASE}")
+    return bool(result["connected"])

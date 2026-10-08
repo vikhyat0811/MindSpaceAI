@@ -1,7 +1,5 @@
 """Repository for the sessions collection."""
 
-from typing import Optional
-
 from ..connection import get_database
 from ..models.session import COLLECTION
 from ._common import serialize_document, to_object_id, utc_now
@@ -35,5 +33,12 @@ def get_sessions_for_user(user_id: str):
 
 
 def get_session(session_id: str):
+    """Get a session by its MongoDB document id."""
     document = get_database()[COLLECTION].find_one({"_id": to_object_id(session_id)})
+    return serialize_document(document) if document else None
+
+
+def get_session_by_public_id(session_id: str):
+    """Get a session by the application's unique sessionId string."""
+    document = get_database()[COLLECTION].find_one({"sessionId": session_id})
     return serialize_document(document) if document else None
