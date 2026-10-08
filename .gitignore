@@ -1,13 +1,241 @@
-# Android
-frontend/.idea/
-*.iml
-.gradle/
-local.properties
-**/build/
-.DS_Store
+# =========================================================
+# MindSpaceAI - Root .gitignore
+# =========================================================
 
-# Python
+
+# =========================================================
+# ANDROID / GRADLE
+# =========================================================
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Gradle
+.gradle/
+**/build/
+**/.gradle/
+
+# Local Android SDK configuration
+local.properties
+
+# Android generated files
+captures/
+.externalNativeBuild/
+.cxx/
+
+# APK / AAB / generated Android packages
+*.apk
+*.aab
+*.apks
+
+# =========================================================
+# KOTLIN
+# =========================================================
+
+*.class
+.kotlin/
+
+
+# =========================================================
+# PYTHON / FASTAPI
+# =========================================================
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
 backend/venv/
+backend/.venv/
+
+# Python cache
 __pycache__/
+**/__pycache__/
 *.py[cod]
+*$py.class
+
+# Python build / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test / coverage cache
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Type checker / linter cache
+.mypy_cache/
+.pyre/
+.ruff_cache/
+
+
+# =========================================================
+# ENVIRONMENT VARIABLES / SECRETS
+# =========================================================
+
 .env
+.env.*
+!.env.example
+
+# Local configuration files
+*.secret
+*.key
+
+
+# =========================================================
+# MACHINE LEARNING / EXPERIMENT OUTPUTS
+# =========================================================
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Experiment / training outputs
+runs/
+wandb/
+mlruns/
+
+# TensorBoard
+logs/
+tensorboard/
+
+# Temporary model/training files
+*.ckpt
+*.pth
+*.onnx
+
+# NOTE:
+# Do NOT ignore the following if they are required by the backend:
+# backend/app/models/eegnex_left_right_20ch.pt
+# backend/app/models/normalization.npz
+
+
+# =========================================================
+# DATASETS / LARGE LOCAL DATA
+# =========================================================
+
+# Raw datasets
+data/
+datasets/
+dataset/
+raw_data/
+processed_data/
+
+# EEG / audio / video datasets
+*.edf
+*.bdf
+*.fif
+*.wav
+*.mp3
+*.mp4
+*.avi
+*.mov
+
+# Large numpy / experiment data
+*.npy
+*.npz
+
+
+# =========================================================
+# PYTHON LOGS / TEMPORARY FILES
+# =========================================================
+
+*.log
+*.tmp
+*.temp
+
+# Runtime files
+*.pid
+
+
+# =========================================================
+# NODE.JS / JAVASCRIPT
+# =========================================================
+
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+.npm/
+.cache/
+.parcel-cache/
+.vite/
+
+
+# =========================================================
+# FRONTEND BUILD OUTPUT
+# =========================================================
+
+frontend/dist/
+frontend/.vite/
+frontend/.cache/
+
+
+# =========================================================
+# IDE / EDITOR
+# =========================================================
+
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+*.swp
+*.swo
+*~
+
+
+# =========================================================
+# OS FILES
+# =========================================================
+
+.DS_Store
+.DS_Store?
+Thumbs.db
+desktop.ini
+
+# Windows temporary files
+*.stackdump
+
+
+# =========================================================
+# DATABASE / LOCAL DEVELOPMENT
+# =========================================================
+
+# Local MongoDB data
+data/db/
+mongodb-data/
+
+# SQLite local databases, if ever used
+*.sqlite
+*.sqlite3
+*.db
+
+
+# =========================================================
+# GENERATED REPORTS / EXPORTS
+# =========================================================
+
+# Uncomment these if you generate these only locally:
+# reports/
+# exports/
+# generated/
+
+
+# =========================================================
+# BACKUP FILES
+# =========================================================
+
+*.bak
+*.backup
+*.old
