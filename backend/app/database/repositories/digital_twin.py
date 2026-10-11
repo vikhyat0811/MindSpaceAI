@@ -36,3 +36,43 @@ def upsert_digital_twin(
 def get_digital_twin_for_user(user_id: str):
     document = get_database()[COLLECTION].find_one({"userId": to_object_id(user_id)})
     return serialize_document(document) if document else None
+
+def update_device_state_for_user(
+    user_id: str,
+    device_id: str,
+    state: str,
+    speed: int | None = None,
+) -> bool:
+    """Update only an existing device's state in a user's Digital Twin."""
+
+    if (
+        not device_id
+        or "." in device_id
+        or "\x00" in device_id
+        or device_id.startswith("$")
+    ):
+        raise ValueError("Invalid device ID.")
+
+    if state not in {"ON", "OFF"}:
+        raise ValueError("Unsupported device state.")
+
+    user_object_id = to_object_id(user_id)
+    state_path = f"objectStates.{device_id}"
+
+    fields = {
+        f"{state_path}.state": state,
+        "lastUpdated": utc_now(),
+    }
+
+    if speed is not None:
+        fields[f"{state_path}.speed"] = speed
+
+    result = get_database()[COLLECTION].update_one(
+        {
+            "userId": user_object_id,
+            f"{state_path}.state": {"$exists": True},
+        },
+        {"$set": fields},
+    )
+
+    return result.matched_count == 1
