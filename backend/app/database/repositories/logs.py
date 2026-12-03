@@ -14,6 +14,7 @@ def create_log(
     device_name: Optional[str] = None,
     trigger: Optional[str] = None,
     status: str = "pending",
+    details: Optional[dict] = None,
 ):
     document = {
         "userId": to_object_id(user_id),
@@ -22,6 +23,7 @@ def create_log(
         "deviceName": device_name,
         "trigger": trigger,
         "status": status,
+        "details": details if details is not None else {},
         "timestamp": utc_now(),
     }
     result = get_database()[COLLECTION].insert_one(document)

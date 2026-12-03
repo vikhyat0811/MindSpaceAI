@@ -1,12 +1,36 @@
 package com.mindspaceai.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mindspaceai.ui.components.ScreenScaffold
+import com.mindspaceai.ui.components.*
 import com.mindspaceai.ui.theme.*
 
-@Composable fun HistoryScreen(onBack:()->Unit,onSessionClick:()->Unit){ScreenScaffold("History",onBack){Card(colors=CardDefaults.cardColors(MindSpaceSurface)){Column(Modifier.padding(16.dp)){Text("Session persistence",color=MindSpaceText,fontSize=18.sp);Spacer(Modifier.height(6.dp));Text("MongoDB persistence is backend-owned and will be connected to Android through the integration layer.",color=MindSpaceTextSecondary,fontSize=12.sp);Spacer(Modifier.height(14.dp));Text("No live session records exposed by the current API yet.",color=MindSpaceWarning,fontSize=12.sp);Spacer(Modifier.height(12.dp));Button(onClick=onSessionClick){Text("View Prototype Session")}}}}}
+@Composable
+fun HistoryScreen(onBack: () -> Unit, onSessionClick: () -> Unit) {
+    ScreenScaffold("History", onBack) {
+        CardBox {
+            Eyebrow("Sessions")
+            Spacer(Modifier.height(6.dp))
+            Text("Your work, in context", color = MindSpaceText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text("A timeline for EEG recordings and environment actions will live here as the history API is connected.", color = MindSpaceTextSecondary, fontSize = 12.sp, lineHeight = 19.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        CardBox {
+            EmptyState(
+                "No session history yet",
+                "The current Android prototype does not expose live session records.",
+            )
+            Hairline()
+            TextButton(onClick = onSessionClick, modifier = Modifier.fillMaxWidth()) {
+                Text("View prototype session  →")
+            }
+        }
+    }
+}

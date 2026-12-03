@@ -13,6 +13,6 @@ def test_config_defaults():
     config = TemporalEngineConfig()
     assert config.sample_rate == 250
     assert config.window_samples == 1000
-    assert config.step_samples == 250
+    assert config.step_samples == 500
     assert config.confidence_threshold == 0.65
     assert config.confirmation_windows == 3

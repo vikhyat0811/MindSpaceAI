@@ -23,3 +23,12 @@ class IntentEvent:
     end_time: float
     event_type: str
     transition_from: Optional[str] = None
+
+@dataclass
+class TemporalBatchResult:
+    """Ordered raw predictions and the temporally validated events they produced."""
+
+    window_predictions: list[WindowPrediction]
+    intent_sequence: list[str]
+    complete_intent_sequence: list[str]
+    events: list[IntentEvent]

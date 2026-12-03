@@ -57,6 +57,7 @@ def ensure_indexes() -> None:
     db["analysis_results"].create_index("timestamp")
 
     db["digital_twin"].create_index("userId", unique=True)
+    db["digital_twin_rooms"].create_index([("userId", 1), ("roomId", 1)], unique=True)
 
     db["application_logs"].create_index("userId")
     db["application_logs"].create_index("sessionId")

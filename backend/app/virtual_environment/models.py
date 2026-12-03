@@ -26,3 +26,4 @@ class VirtualEnvironmentState:
     user: VirtualUser
     objects: Dict[str, VirtualObject] = field(default_factory=dict)
     last_execution: Optional[dict] = None
+    selected_device_id: Optional[str] = None

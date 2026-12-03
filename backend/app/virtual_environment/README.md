@@ -1,74 +1,51 @@
 # MindSpaceAI — Virtual Environment
 
-## Part 04 role
+## Purpose
 
-The Virtual Environment is the simulated/visual execution space described in
-the Part 04 architecture. The Digital Twin is the structured world-state
-representation; this module provides the software-side simulated environment
-that can execute an approved action and return an observed result.
+The Virtual Environment is the software simulator and execution boundary for
+the demo room. MongoDB-backed Digital Twin state is authoritative; a fresh,
+request-local simulator is hydrated from that state for reads and actions.
+This keeps the visual/simulation contract separate from EEG and temporal
+processing while preventing process restarts or multiple workers from creating
+divergent room state.
 
-The Android UI will later provide the visual presentation. This Python module
-does not render UI.
+## Current supported environment
 
-## Current architecture
-
-Agentic AI
-    ↓
-Action Proposal
-    ↓
-User Confirmation / Backend Policy
-    ↓
-Virtual Environment Executor
-    ↓
-Simulated Result
-    ↓
-Digital Twin Update
-    ↓
-Android Refresh
-
-## State representation
-
-The environment contains:
-
-- environment identity and name
-- user position/orientation fields
-- stable object identifiers
-- object type/name
-- optional position
-- state
-- additional properties
-- explicitly allowed actions
-
-Current software-only demonstration objects:
+The prototype room contains:
 
 - `lamp_01`
 - `fan_01`
 - `tv_01`
 
-These are implementation fixtures for the prototype, not claims about the
-user's real room.
+The supported actions are `TURN_ON` and `TURN_OFF`. The backend validates the
+object and its supported action, requires an authenticated user, an active
+session, and explicit confirmation, then executes the action in the simulator.
+It updates the corresponding Digital Twin state using compare-and-set and
+records an application log with the state transition details. The latest
+execution is also stored with the Digital Twin state.
 
-## What this module deliberately does NOT implement
+Agent-triggered actions enter through the Digital Twin action endpoint, which
+validates the persisted intent event and the user's mapping before delegating
+execution to this Virtual Environment service. User-requested simulator
+controls use the Virtual Environment action endpoint and the same executor and
+state persistence path, with an explicit confirmation dialog in Android.
 
-- Agentic AI reasoning
-- raw EEG processing
-- Digital Twin persistence
-- MongoDB
-- HTTP API routes
-- camera/VLM perception
-- physical-device control
-- Android UI rendering
-- Unity/Three.js or another final visual renderer
+## API
 
-The Part 04 document leaves room-capture method, VLM, exact rendering
-technology, physical-device integration and synchronization details open.
-This module therefore establishes the execution contract without pretending
-those decisions are finalized.
+- `GET /api/virtual-environment`
+- `GET /api/virtual-environment/objects/{object_id}`
+- `POST /api/virtual-environment/actions`
 
-## Test location
+The action request requires `action`, `target`, `session_id`, and
+`confirmed: true`. Action state is shared with the Digital Twin and persists in
+MongoDB. The simulator itself has no independent mutable global state.
 
-Move `test_virtual_environment.py` into the project's central:
+## Current product boundary
 
-`backend/tests/`
-
-folder.
+- This is a 2D software room representation in Android, not a physical-device
+  integration or a 3D renderer.
+- Room-perception/camera ingestion and contextual AI are not implemented.
+- The device set and spatial positions are demo fixtures.
+- Virtual actions are manually confirmed or initiated through a separately
+  confirmed, persisted EEG intent; no classification directly triggers an
+  action.

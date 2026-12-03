@@ -1,54 +1,48 @@
 package com.mindspaceai.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
+private val MindSpaceColorScheme = lightColorScheme(
     primary = MindSpacePrimary,
+    onPrimary = Color.White,
+    primaryContainer = MindSpaceAccentSurface,
+    onPrimaryContainer = MindSpacePrimary,
     secondary = MindSpaceCyan,
+    onSecondary = Color.White,
     tertiary = MindSpacePurple,
+    onTertiary = Color.White,
     background = MindSpaceBackground,
-    surface = MindSpaceSurface,
-    surfaceVariant = MindSpaceSurfaceLight,
-    onPrimary = androidx.compose.ui.graphics.Color.White,
-    onSecondary = androidx.compose.ui.graphics.Color.Black,
-    onTertiary = androidx.compose.ui.graphics.Color.White,
     onBackground = MindSpaceText,
+    surface = MindSpaceSurface,
     onSurface = MindSpaceText,
-    onSurfaceVariant = MindSpaceTextSecondary
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = MindSpacePrimary,
-    secondary = MindSpaceCyan,
-    tertiary = MindSpacePurple,
-    background = androidx.compose.ui.graphics.Color(0xFFF5F6FC),
-    surface = androidx.compose.ui.graphics.Color.White,
-    surfaceVariant = androidx.compose.ui.graphics.Color(0xFFE8EAF3),
-    onPrimary = androidx.compose.ui.graphics.Color.White,
-    onSecondary = androidx.compose.ui.graphics.Color.Black,
-    onTertiary = androidx.compose.ui.graphics.Color.White,
-    onBackground = androidx.compose.ui.graphics.Color(0xFF11131A),
-    onSurface = androidx.compose.ui.graphics.Color(0xFF11131A),
-    onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF555B6E)
+    surfaceVariant = MindSpaceSurfaceLight,
+    onSurfaceVariant = MindSpaceTextSecondary,
+    outline = MindSpaceOutline,
+    error = MindSpaceWarning,
+    onError = Color.White,
 )
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun MindSpaceAITheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
+    darkTheme: Boolean = false,
+    content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) {
-        DarkColorScheme
-    } else {
-        LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
+        colorScheme = MindSpaceColorScheme,
+        typography = AppTypography,
+        shapes = Shapes(
+            small = RoundedCornerShape(8.dp),
+            medium = RoundedCornerShape(12.dp),
+            large = RoundedCornerShape(16.dp),
+            extraLarge = RoundedCornerShape(20.dp),
+        ),
+        content = content,
     )
 }

@@ -1,6 +1,7 @@
 import numpy as np
 
 from .config import TemporalEngineConfig
+from .models import TemporalBatchResult
 from .windowing import EEGWindowBuffer
 from .smoother import PredictionSmoother
 from .state_machine import IntentStateMachine
@@ -10,6 +11,9 @@ class TemporalEngine:
         self.config = config or TemporalEngineConfig()
         self.window_buffer = EEGWindowBuffer(self.config)
         self.smoother = PredictionSmoother(self.config.smoothing_window)
+        self.intent_block_votes = {}
+        self.next_intent_block = 0
+        self.completed_intent_sequence = []
         self.state_machine = IntentStateMachine(
             confirmation_windows=self.config.confirmation_windows,
             cooldown_windows=self.config.cooldown_windows,
@@ -20,8 +24,14 @@ class TemporalEngine:
         self.window_buffer.reset()
         self.smoother.reset()
         self.state_machine.reset()
+        self.intent_block_votes.clear()
+        self.next_intent_block = 0
+        self.completed_intent_sequence.clear()
 
     def push(self, eeg_chunk):
+        return self.push_with_predictions(eeg_chunk).events
+
+    def push_with_predictions(self, eeg_chunk, end_of_stream: bool = False) -> TemporalBatchResult:
         eeg_chunk = np.asarray(eeg_chunk, dtype=np.float32)
 
         if eeg_chunk.ndim != 2 or eeg_chunk.shape[0] != 20:
@@ -29,8 +39,14 @@ class TemporalEngine:
 
         window_predictions = self.window_buffer.push(eeg_chunk)
         events = []
+        intent_sequence = []
 
         for wp in window_predictions:
+            window_center = (wp.start_sample + wp.end_sample) // 2
+            block_index = window_center // self.config.intent_block_samples
+            votes = self.intent_block_votes.setdefault(block_index, [])
+            votes.append(wp)
+
             if wp.confidence >= self.config.confidence_threshold:
                 smoothed = self.smoother.add(wp.prediction)
                 event = self.state_machine.update(
@@ -52,4 +68,34 @@ class TemporalEngine:
             if event is not None:
                 events.append(event)
 
-        return events
+        received_through = self.window_buffer.buffer_start_sample + self.window_buffer.buffer.shape[1]
+        completed_through = received_through // self.config.intent_block_samples
+        if end_of_stream and received_through % self.config.intent_block_samples:
+            completed_through += 1
+
+        while self.next_intent_block < completed_through:
+            votes = self.intent_block_votes.pop(self.next_intent_block, [])
+            if votes:
+                counts = {"LEFT": 0, "RIGHT": 0}
+                confidence_totals = {"LEFT": 0.0, "RIGHT": 0.0}
+                for prediction in votes:
+                    counts[prediction.prediction] += 1
+                    confidence_totals[prediction.prediction] += prediction.confidence
+                dominant = max(
+                    ("LEFT", "RIGHT"),
+                    key=lambda label: (
+                        counts[label],
+                        confidence_totals[label],
+                        votes[-1].prediction == label,
+                    ),
+                )
+                intent_sequence.append(dominant)
+                self.completed_intent_sequence.append(dominant)
+            self.next_intent_block += 1
+
+        return TemporalBatchResult(
+            window_predictions=window_predictions,
+            intent_sequence=intent_sequence,
+            complete_intent_sequence=list(self.completed_intent_sequence),
+            events=events,
+        )

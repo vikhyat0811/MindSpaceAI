@@ -25,8 +25,14 @@ Provides small security utilities:
 
 bcrypt is used for password hashing.
 
-JWT/token authentication is intentionally not implemented here because the
-final authentication mechanism is not yet frozen.
+### `auth.py`
+Provides signed bearer-token creation and validation. Tokens expire after 24
+hours. `SECRET_KEY` must contain at least 32 bytes; the app starts without it,
+but registration and login return a configuration error until it is set.
+
+Use `POST /api/auth/register` or `POST /api/auth/login`. Protected routes
+accept `Authorization: Bearer <access_token>` and derive user identity from
+the verified token.
 
 ## Boundary
 

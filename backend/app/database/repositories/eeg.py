@@ -18,8 +18,12 @@ def create_eeg_record(
 
     if not db["users"].find_one({"_id": to_object_id(user_id)}):
         raise ValueError("User not found")
-    if not db["sessions"].find_one({"_id": to_object_id(session_id)}):
-        raise ValueError("Session not found")
+    if not db["sessions"].find_one({
+        "_id": to_object_id(session_id),
+        "userId": to_object_id(user_id),
+        "status": "active",
+    }):
+        raise ValueError("Active session not found for this user")
 
     now = utc_now()
     document = {
@@ -27,7 +31,7 @@ def create_eeg_record(
         "sessionId": to_object_id(session_id),
         "fileName": file_name,
         "recordingDate": now,
-        "status": "uploaded",
+        "status": "processed" if prediction is not None else "uploaded",
         "prediction": prediction,
         "confidence": confidence,
         "createdAt": now,

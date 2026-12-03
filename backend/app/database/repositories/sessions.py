@@ -42,3 +42,15 @@ def get_session_by_public_id(session_id: str):
     """Get a session by the application's unique sessionId string."""
     document = get_database()[COLLECTION].find_one({"sessionId": session_id})
     return serialize_document(document) if document else None
+
+
+def get_session_for_user(session_id: str, user_id: str, active_only: bool = False):
+    """Return a session only when it belongs to the given user."""
+    query = {
+        "_id": to_object_id(session_id),
+        "userId": to_object_id(user_id),
+    }
+    if active_only:
+        query["status"] = "active"
+    document = get_database()[COLLECTION].find_one(query)
+    return serialize_document(document) if document else None

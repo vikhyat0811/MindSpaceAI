@@ -26,9 +26,9 @@ class ActionRequest(BaseModel):
     )
 
     confirmed: bool = False
-    intent_event_id: str | None = None
-    user_id: str | None = None
-    session_id: str | None = None
+    intent_event_id: str = Field(..., min_length=1)
+    session_id: str = Field(..., min_length=1)
+    room_id: str = Field(default="room_default", min_length=1, max_length=100)
 
 
 class ActionResponse(BaseModel):

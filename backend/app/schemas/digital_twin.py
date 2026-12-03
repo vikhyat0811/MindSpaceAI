@@ -27,5 +27,6 @@ class DigitalTwinState(BaseModel):
 
     twin_id: str
     user_id: str | None = None
+    room_id: str = "room_default"
     environment: EnvironmentState
     version: int = Field(default=1, ge=1)

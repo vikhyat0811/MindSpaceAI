@@ -1,10 +1,20 @@
 # MindSpaceAI MongoDB Integration
 
-The MongoDB layer is implemented under `app/database/` and is now connected to the FastAPI application without replacing the existing EEG, Temporal Engine, Digital Twin, or Virtual Environment logic.
+The MongoDB repositories are under `app/database/`. FastAPI creates the
+required indexes during startup. If MongoDB is unavailable, the app still
+starts and reports its database status from `GET /api/database/health`.
 
-## Startup
+## Authentication and sessions
 
-FastAPI attempts to create the required MongoDB indexes during application startup. If MongoDB is temporarily unavailable, the existing non-database APIs still start; check `GET /api/database/health` for the database status.
+Register with `POST /api/auth/register` or log in with `POST /api/auth/login`.
+Both return a bearer token. Set `Authorization: Bearer <access_token>` on
+protected requests. Configure `SECRET_KEY` with at least 32 random bytes in
+`backend/.env`; authentication endpoints return an error if it is absent.
+
+Create a session with `POST /api/database/sessions` and a JSON body containing
+`session_id`, a client-generated unique label. Use the returned MongoDB `_id`
+as `session_id` for EEG, temporal, and action requests. The backend associates
+the session with the authenticated user.
 
 ## Collections
 
@@ -13,38 +23,39 @@ FastAPI attempts to create the required MongoDB indexes during application start
 - `eeg_records`
 - `analysis_results`
 - `digital_twin`
+- `digital_twin_rooms` (one Twin document per user and Virtual Room)
 - `application_logs`
 
 ## Database endpoints
 
-- `GET /api/database/health`
-- `POST /api/database/indexes`
-- `POST /api/database/sessions`
-- `GET /api/database/sessions/{session_id}`
-- `GET /api/database/sessions/by-public-id/{session_id}`
-- `GET /api/database/users/{user_id}/sessions`
-- `GET /api/database/users/{user_id}/eeg-records`
-- `GET /api/database/sessions/{session_id}/analysis`
-- `GET /api/database/sessions/{session_id}/logs`
-- `GET /api/database/users/{user_id}/digital-twin`
+- `GET /api/database/health` (public connectivity status)
+- `POST /api/database/sessions` (authenticated)
+- `GET /api/database/sessions/{session_id}` (authenticated, owned session)
+- `GET /api/database/sessions/by-public-id/{session_id}` (authenticated, owned session)
+- `GET /api/database/users/{user_id}/sessions` (own user only)
+- `GET /api/database/users/{user_id}/eeg-records` (own user only)
+- `GET /api/database/sessions/{session_id}/analysis` (owned session only)
+- `GET /api/database/sessions/{session_id}/logs` (owned session only)
+- `GET /api/database/users/{user_id}/digital-twin` (own user only)
 
-## Existing API persistence
+Digital Twin state is initialized from the software demo environment on the
+first authenticated read, then persisted per room. Existing single-room state
+is copied lazily from `digital_twin` into the default room; the old document is
+retained. Device updates use a compare-and-set on the previous state to detect
+concurrent changes. The per-room collection has a unique `(userId, roomId)` index.
 
-The existing APIs keep their previous behavior. MongoDB persistence is activated when valid database context is supplied:
+The Virtual Environment uses that same Digital Twin state as its source of
+truth. It hydrates a request-local simulator for each read/action; confirmed
+actions update the Digital Twin and store `lastExecution`, while
+`application_logs.details` records the state transition and result. Simulator
+state is not held in a process-global cache.
 
-- EEG prediction: `user_id + session_id` persists an `eeg_records` document and an `analysis_results` document.
-- Temporal processing: `user_id + session_id + eeg_record_id` persists emitted intent events as analysis results.
-- Digital Twin action: `user_id` persists the current twin state after a successful action; adding `session_id` also writes an application log.
-
-This keeps the current prototype usable while providing a clean path for Android session/auth integration.
+Temporal engines are held in process memory by `(user_id, session_id)`. They
+are isolated between sessions within one backend process; a process restart
+clears the rolling buffers and intent state.
 
 ## Configuration
 
-Set the following in the local `backend/.env` file:
-
-```env
-MONGODB_URI=<your MongoDB URI>
-MONGODB_DATABASE=mindspaceai
-```
-
-Never commit `.env` or real MongoDB credentials. Use `.env.example` as the template.
+Copy `backend/.env.example` to `backend/.env`, set the MongoDB URI, and provide
+a unique `SECRET_KEY` of at least 32 random bytes. Never commit `.env` or real
+credentials.

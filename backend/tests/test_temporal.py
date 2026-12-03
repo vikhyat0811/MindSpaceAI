@@ -10,7 +10,7 @@ def make_engine():
         TemporalEngineConfig(
             sample_rate=250,
             window_samples=1000,
-            step_samples=250,
+            step_samples=500,
             confidence_threshold=0.65,
             confirmation_windows=3,
             smoothing_window=3,

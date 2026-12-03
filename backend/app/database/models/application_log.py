@@ -9,5 +9,6 @@ FIELDS = {
     "deviceName": "string or null, default null",
     "trigger": "string or null, default null",
     "status": "success | failed | pending; default pending",
+    "details": "object, optional execution/result metadata",
     "timestamp": "datetime, default now, indexed",
 }

@@ -17,8 +17,8 @@ Continuous EEG `(20, N)`
 
 - Sampling rate: 250 Hz
 - Window: 1000 samples / 4 seconds
-- Step: 250 samples / 1 second
-- Overlap: 75%
+- Step: 500 samples / 2 seconds
+- Overlap: 50%
 - Confidence threshold: 0.65
 - Smoothing history: 3
 - Confirmation windows: 3
@@ -37,6 +37,16 @@ The Temporal Engine adds the software-level:
 - NO INTENT
 
 Transitions are represented by event metadata, not as a third neural class.
+
+The engine divides signal time into consecutive 6-second blocks. It assigns
+each window prediction to the block containing that window's midpoint, then
+selects the most frequent LEFT/RIGHT label for that block. Ties are resolved
+by summed confidence, then by the latest window label. One output is retained
+per block, including repeated labels in adjacent blocks. For example, dominant
+block labels `LEFT, LEFT, RIGHT` produce `LEFT → LEFT → RIGHT`. A final partial
+block is emitted when `end_of_stream` is true. The sequence describes block
+dominance; stable `IntentEvent` records remain separately confidence/stability
+gated for action review.
 
 ## Boundary
 

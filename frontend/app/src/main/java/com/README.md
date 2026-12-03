@@ -1,32 +1,48 @@
-# MindSpaceAI Android Prototype — Complete com.mindspaceai Package
+# MindSpaceAI Android Application
 
-This package is built from the supplied current frontend UI and integrates the currently implemented backend contracts.
+The app uses Kotlin, Jetpack Compose, Retrofit, and an OkHttp auth interceptor.
+Configure the backend URL with `mindspace.backend.url` in root
+`local.properties`; the default `http://10.0.2.2:8000/` is for the Android
+emulator. A physical device needs a reachable backend host URL.
 
-## Copy location
-Copy the contents of `mindspaceai/` into:
-`app/src/main/java/com/mindspaceai/`
+## Authentication and sessions
 
-## Backend URL
-`network/ApiClient.kt` currently points to:
-`http://10.194.59.192:8000/`
+Registration and login use `/api/auth/register` and `/api/auth/login`. The
+bearer token is encrypted with an AES key held by Android Keystore. After
+authentication, the app creates an active backend session and stores its
+MongoDB `_id` for session-scoped requests. Logout clears the token and session.
 
-Physical phone: PC and phone must be on the same network and Uvicorn must run with `--host 0.0.0.0`.
-Android Emulator: change BASE_URL to `http://10.0.2.2:8000/`.
+## EEG recordings
 
-## Implemented connections
-- GET /health
-- POST /api/eeg/predict (contract-ready; requires exact 20x1000 numeric EEG window)
-- POST /api/temporal/process (contract-ready; requires continuous 20xN numeric EEG chunk)
-- POST /api/temporal/reset
-- GET /api/digital-twin
-- GET /api/digital-twin/devices/{deviceId}
-- POST /api/digital-twin/actions
-- GET /api/virtual-environment
-- GET /api/virtual-environment/objects/{objectId}
-- POST /api/virtual-environment/actions
+The upload screen sends EDF, BDF, or numeric CSV file bytes to
+`POST /api/eeg/upload`. Uploads are limited to 64 MiB. EDF/BDF must contain the
+20 expected model channels at 250 Hz. CSV must be numeric, have no header, and
+place the 20 expected channels on one axis in model order. CSV samples must be
+in the units expected by the backend normalization artifact. The backend
+returns all model-window predictions, the dominant label for each 6-second
+block, persisted stable events, and the device-workflow result.
 
-## Explicit prototype boundaries
-- Agentic AI is not implemented yet; the UI labels this as pending and uses explicit confirmation before Digital Twin execution.
-- MongoDB persistence is backend-owned; current Android API has no history endpoints, so History remains a clearly labeled prototype screen.
-- EDF-to-20x1000-window ingestion is not silently invented. The current EEG backend contract accepts numeric windows, so the file picker is UI-only until the ingestion endpoint is finalized.
-- Visual 3D environment and camera/room perception are pending; the Virtual Environment screen reflects the software simulation layer already implemented.
+## Action flow
+
+Users can add any named device type in the Virtual Environment, then edit or
+auto-generate sequence mappings for device selection, each device's tasks, and
+a dedicated deselection sequence. Custom device types have simulated ON/OFF
+controls; Fan also has speed levels. There is no application-level device-count
+cap. Additions and removals are saved to the Digital Twin, and the 2D room
+layout grows as the inventory grows. New devices need mappings saved before
+EEG sequences can select or control them. The EEG upload screen reports a matched
+device selection or task. Mapped tasks require explicit confirmation; the
+backend then updates the Digital Twin and logs execution. Legacy single-intent
+action mappings remain available separately.
+
+## Current prototype boundaries
+
+- Live EEG device integration is not implemented.
+- The Agentic AI component currently uses deterministic sequence mappings and
+  action validation; contextual AI decision-making is still future work.
+- The Virtual Environment screen is a 2D software room simulator. It reads the
+  MongoDB-backed Digital Twin as canonical state; confirmed actions are sent
+  to the backend, persisted to the Digital Twin, logged, and then refreshed.
+- The simulator does not control physical devices and does not provide a 3D
+  renderer, camera-based room perception, or contextual AI.
+- History screens have not yet been connected to the backend history APIs.
