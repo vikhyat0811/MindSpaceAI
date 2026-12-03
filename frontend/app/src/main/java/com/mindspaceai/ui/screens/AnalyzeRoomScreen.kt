@@ -50,6 +50,9 @@ fun AnalyzeRoomScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var displayedRoomName by remember(roomId, roomName) { mutableStateOf(roomName) }
+    var renameDialogOpen by remember { mutableStateOf(false) }
+    var roomNameDraft by remember { mutableStateOf(roomName) }
     var drafts by remember { mutableStateOf<List<RoomDeviceDraft>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -109,7 +112,19 @@ fun AnalyzeRoomScreen(
         CardBox {
             Eyebrow("Room setup")
             Spacer(Modifier.height(6.dp))
-            Text(roomName, color = MindSpaceTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    displayedRoomName,
+                    color = MindSpaceTextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    roomNameDraft = displayedRoomName
+                    renameDialogOpen = true
+                }) { Text("Edit name") }
+            }
             Spacer(Modifier.height(6.dp))
             Text("Scan a walkthrough video", color = MindSpaceText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
@@ -152,7 +167,12 @@ fun AnalyzeRoomScreen(
                 Spacer(Modifier.height(14.dp))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                Text("Scanning sampled frames…", color = MindSpaceTextSecondary, fontSize = 12.sp)
+                Text(
+                    "Uploading and scanning video. The first scan may take several minutes while the model initializes.",
+                    color = MindSpaceTextSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
             }
         }
 
@@ -255,6 +275,29 @@ fun AnalyzeRoomScreen(
             TextButton(onClick = onDevicesAdded) { Text("Return to Digital Twin") }
         }
     }
+
+    if (renameDialogOpen) AlertDialog(
+        onDismissRequest = { renameDialogOpen = false },
+        title = { Text("Rename room") },
+        text = {
+            OutlinedTextField(
+                value = roomNameDraft,
+                onValueChange = { roomNameDraft = it.take(80) },
+                label = { Text("Room name") },
+                singleLine = true,
+            )
+        },
+        confirmButton = { TextButton(enabled = roomNameDraft.isNotBlank(), onClick = {
+            scope.launch {
+                runCatching {
+                    repository.renameVirtualRoom(roomId, roomNameDraft.trim())
+                    displayedRoomName = roomNameDraft.trim()
+                }.onFailure { error = it.message ?: "Unable to rename room." }
+                renameDialogOpen = false
+            }
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { renameDialogOpen = false }) { Text("Cancel") } },
+    )
 }
 
 private fun DetectedRoomDevice.toDraft() = RoomDeviceDraft(

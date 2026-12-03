@@ -31,7 +31,10 @@ label for each 6-second signal block (`intent_sequence`), and separate
 stabilized `intent_events`. Windows are 1000 samples (4 seconds) with a
 500-sample (2 second) step. Each window votes in the block containing its
 midpoint. Adjacent blocks can repeat labels, such as `LEFT → LEFT → RIGHT`.
-This is an ordered sequence over time, not simultaneous intents.
+This is an ordered sequence over time, not simultaneous intents. Each block
+also includes `block_confidences`: the mean model confidence among windows
+that voted for that block's winning label. This list aligns with
+`intent_sequence` and gates the context-aware workflow.
 
 ## Temporal Engine
 
@@ -39,7 +42,8 @@ This is an ordered sequence over time, not simultaneous intents.
   `session_id`; `eeg_record_id` enables persisted intent events. The response
   contains chronological `window_predictions`, newly completed block labels
   in `intent_sequence`, the stream-to-date labels in
-  `complete_intent_sequence`, and `intent_events`. Set `end_of_stream: true`
+  `complete_intent_sequence`, aligned `block_confidences`, and `intent_events`.
+  Set `end_of_stream: true`
   to emit the final partial six-second block and process the whole sequence
   through the device workflow.
 - `POST /api/temporal/reset`: authenticated JSON body with the active
@@ -85,8 +89,9 @@ document-size limit. Adding a device requires updating the intent mappings
 before it can be selected or controlled by EEG sequences.
 
 Virtual Rooms are user-owned environments. `GET/POST /api/virtual-rooms` lists
-and creates rooms, and `DELETE /api/virtual-rooms/{room_id}` removes a custom
-room. The original default room is retained to preserve existing account state.
+and creates rooms, `PATCH /api/virtual-rooms/{room_id}` renames an owned room,
+and `DELETE /api/virtual-rooms/{room_id}` removes a custom room. The original
+default room is retained to preserve existing account state.
 Each room has its own device state, selected device, pending action, and intent
 mappings. Use its `room_id` query parameter on Virtual Environment, Digital Twin,
 and mapping routes, or the `room_id` field on action/temporal requests. EEG file
@@ -120,4 +125,9 @@ then that device's task patterns. A matched task is persisted as a pending
 request and requires explicit confirmation through
 `POST /api/virtual-environment/actions/confirm-sequence` before execution.
 Fan task options include speed levels 1–3. This workflow uses deterministic
-mapping and validation, not contextual AI reasoning.
+mapping and validation. A deterministic context-aware decision step evaluates
+the exact mapped sequence against the requested room's Twin, selected device,
+capabilities, current state, pending-action state, and block confidence. It
+may select/deselect or create a pending task; low confidence and existing
+pending work fail closed. It does not use an external LLM. The confirmation
+API remains the only task execution path.

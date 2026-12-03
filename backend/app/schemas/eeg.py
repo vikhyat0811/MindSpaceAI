@@ -78,5 +78,6 @@ class EEGUploadResponse(BaseModel):
     sample_count: int = Field(..., ge=1000)
     window_predictions: list[EEGWindowPredictionSchema]
     intent_sequence: list[str] = Field(..., description="Dominant LEFT/RIGHT prediction for each completed six-second signal block.")
+    block_confidences: list[float] = Field(default_factory=list, description="Mean model confidence among windows voting for each six-second intent block.")
     intent_events: list[IntentEventSchema]
     workflow_result: IntentWorkflowResult

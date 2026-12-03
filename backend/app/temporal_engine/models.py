@@ -25,6 +25,14 @@ class IntentEvent:
     transition_from: Optional[str] = None
 
 @dataclass
+class IntentBlockPrediction:
+    block_index: int
+    prediction: str
+    confidence: float
+    winning_windows: int
+    total_windows: int
+
+@dataclass
 class TemporalBatchResult:
     """Ordered raw predictions and the temporally validated events they produced."""
 
@@ -32,3 +40,4 @@ class TemporalBatchResult:
     intent_sequence: list[str]
     complete_intent_sequence: list[str]
     events: list[IntentEvent]
+    intent_blocks: list[IntentBlockPrediction]

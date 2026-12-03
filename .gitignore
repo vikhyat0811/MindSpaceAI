@@ -116,6 +116,13 @@ tensorboard/
 # backend/app/models/eegnex_left_right_20ch.pt
 # backend/app/models/normalization.npz
 
+# Runtime-downloaded YOLOE room-analysis assets (downloaded by Ultralytics)
+/backend/*.pt
+/backend/mobileclip*.ts
+
+# Microsoft Office temporary lock files
+~$*.docx
+
 
 # =========================================================
 # DATASETS / LARGE LOCAL DATA

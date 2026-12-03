@@ -52,6 +52,19 @@ def create_room_for_user(user_id: str, name: str) -> dict:
     return serialize_document(doc)
 
 
+def rename_room_for_user(user_id: str, room_id: str, name: str) -> dict | None:
+    clean_name = " ".join(name.split()).strip()
+    if not clean_name or len(clean_name) > 80:
+        raise ValueError("Room name must contain 1 to 80 characters.")
+    user_object_id = to_object_id(user_id)
+    result = get_database()[COLLECTION].find_one_and_update(
+        {"userId": user_object_id, "roomId": room_id},
+        {"$set": {"environmentName": clean_name, "lastUpdated": utc_now()}, "$inc": {"version": 1}},
+        return_document=ReturnDocument.AFTER,
+    )
+    return serialize_document(result) if result else None
+
+
 def delete_room_for_user(user_id: str, room_id: str) -> bool:
     user_object_id = to_object_id(user_id)
     if room_id == DEFAULT_ROOM_ID:
@@ -191,17 +204,33 @@ def remove_device_for_user(user_id, device_id, room_id=None) -> bool:
     return result.matched_count == 1
 
 
-def set_selected_device_for_user(user_id, device_id, room_id=None):
+def set_selected_device_for_user(user_id, device_id, room_id=None, expected_version=None) -> bool:
     room = get_or_create_digital_twin_for_user(user_id, room_id)
-    get_database()[COLLECTION].update_one({"userId": to_object_id(user_id), "roomId": room["roomId"]},
+    query = {"userId": to_object_id(user_id), "roomId": room["roomId"]}
+    version = expected_version if expected_version is not None else room.get("version")
+    query["version"] = version if version is not None else {"$exists": False}
+    result = get_database()[COLLECTION].update_one(
+        query,
         {"$set": {"selectedDeviceId": device_id, "lastUpdated": utc_now()},
-         "$unset": {"pendingSequenceAction": ""}, "$inc": {"version": 1}})
+         "$unset": {"pendingSequenceAction": ""}, "$inc": {"version": 1}},
+    )
+    return result.matched_count == 1
 
 
-def save_pending_sequence_action(user_id, action, room_id=None):
+def save_pending_sequence_action(user_id, action, room_id=None, expected_version=None) -> bool:
     room = get_or_create_digital_twin_for_user(user_id, room_id)
-    get_database()[COLLECTION].update_one({"userId": to_object_id(user_id), "roomId": room["roomId"]},
-        {"$set": {"pendingSequenceAction": action, "lastUpdated": utc_now()}, "$inc": {"version": 1}})
+    query = {
+        "userId": to_object_id(user_id),
+        "roomId": room["roomId"],
+        "pendingSequenceAction": {"$exists": False},
+    }
+    version = expected_version if expected_version is not None else room.get("version")
+    query["version"] = version if version is not None else {"$exists": False}
+    result = get_database()[COLLECTION].update_one(
+        query,
+        {"$set": {"pendingSequenceAction": action, "lastUpdated": utc_now()}, "$inc": {"version": 1}},
+    )
+    return result.matched_count == 1
 
 
 def clear_pending_sequence_action(user_id, action_id, room_id=None) -> bool:

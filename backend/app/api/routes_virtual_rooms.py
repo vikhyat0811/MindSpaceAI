@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.auth import get_current_user
 from app.database.repositories.digital_twin import (
     create_room_for_user, delete_room_for_user, list_rooms_for_user,
+    rename_room_for_user,
 )
 
 router = APIRouter(prefix="/virtual-rooms", tags=["Virtual Rooms"])
@@ -41,6 +42,21 @@ def create_virtual_room(request: RoomCreateRequest, current_user=Depends(get_cur
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Unable to create Virtual Room.") from exc
+
+
+@router.patch("/{room_id}")
+def rename_virtual_room(room_id: str, request: RoomCreateRequest, current_user=Depends(get_current_user)):
+    try:
+        room = rename_room_for_user(str(current_user["_id"]), room_id, request.name)
+        if room is None:
+            raise HTTPException(status_code=404, detail="Virtual Room not found.")
+        return _summary(room)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Unable to rename Virtual Room.") from exc
 
 
 @router.delete("/{room_id}", status_code=204)

@@ -70,6 +70,7 @@ data class EEGUploadResponse(
     @SerializedName("sample_count") val sampleCount: Int,
     @SerializedName("window_predictions") val windowPredictions: List<EEGWindowPrediction> = emptyList(),
     @SerializedName("intent_sequence") val intentSequence: List<String> = emptyList(),
+    @SerializedName("block_confidences") val blockConfidences: List<Double> = emptyList(),
     @SerializedName("intent_events") val intentEvents: List<IntentEvent>,
     @SerializedName("workflow_result") val workflowResult: IntentWorkflowResult,
 )
@@ -112,6 +113,7 @@ data class TemporalProcessResponse(
     @SerializedName("window_predictions") val windowPredictions: List<EEGWindowPrediction>,
     @SerializedName("intent_sequence") val intentSequence: List<String>,
     @SerializedName("complete_intent_sequence") val completeIntentSequence: List<String>,
+    @SerializedName("block_confidences") val blockConfidences: List<Double> = emptyList(),
     @SerializedName("intent_events") val intentEvents: List<IntentEvent>,
     @SerializedName("workflow_result") val workflowResult: IntentWorkflowResult? = null,
 )

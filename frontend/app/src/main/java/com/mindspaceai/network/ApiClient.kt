@@ -6,6 +6,7 @@ import com.mindspaceai.core.NetworkConfig
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
 
 object ApiClient {
     private lateinit var appContext: Context
@@ -29,7 +30,15 @@ object ApiClient {
                         header("Authorization", "Bearer $token")
                     }
                 }.build()
-                val response = chain.proceed(request)
+                val requestChain = if (request.url.encodedPath.endsWith("/analyze-room")) {
+                    chain
+                        .withConnectTimeout(30, TimeUnit.SECONDS)
+                        .withWriteTimeout(5, TimeUnit.MINUTES)
+                        .withReadTimeout(15, TimeUnit.MINUTES)
+                } else {
+                    chain
+                }
+                val response = requestChain.proceed(request)
                 if (response.code == 401) authSessionStore.clear()
                 response
             }

@@ -285,6 +285,14 @@ def confirm_sequence_action(
     if pending.get("session_id") != request.session_id:
         _room_call(clear_pending_sequence_action, user_id, request.action_id, room_id=request.room_id)
         raise HTTPException(status_code=409, detail="The pending sequence action belongs to a different session.")
+    decision_version = pending.get("twin_version")
+    if decision_version is not None and (
+        not isinstance(decision_version, int)
+        or isinstance(decision_version, bool)
+        or claimed_twin.get("version") != decision_version + 1
+    ):
+        _room_call(clear_pending_sequence_action, user_id, request.action_id, room_id=request.room_id)
+        raise HTTPException(status_code=409, detail="The room changed after this action was proposed. Reload the room and request a new action.")
 
     try:
         result = _room_service(user_id, request.room_id).execute_action(

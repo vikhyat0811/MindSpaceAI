@@ -170,7 +170,7 @@ def _process_uploaded_recording(user_id: str, session_id: str, file_name: str, e
         },
     )
     session_temporal_service.reset(user_id, session_id)
-    window_predictions, intent_sequence, _, temporal_events = session_temporal_service.process(
+    window_predictions, intent_sequence, _, temporal_events, block_confidences = session_temporal_service.process(
         user_id=user_id,
         session_id=session_id,
         eeg_data=eeg_data,
@@ -192,7 +192,9 @@ def _process_uploaded_recording(user_id: str, session_id: str, file_name: str, e
         )
         for item in temporal_events
     ]
-    workflow_result = process_intent_sequence(user_id, session_id, intent_sequence, room_id)
+    workflow_result = process_intent_sequence(
+        user_id, session_id, intent_sequence, room_id, block_confidences
+    )
     return EEGUploadResponse(
         prediction=prediction.prediction,
         class_id=prediction.class_id,
@@ -204,6 +206,7 @@ def _process_uploaded_recording(user_id: str, session_id: str, file_name: str, e
         sample_count=int(eeg_data.shape[1]),
         window_predictions=[EEGWindowPredictionSchema(**vars(item)) for item in window_predictions],
         intent_sequence=intent_sequence,
+        block_confidences=block_confidences,
         intent_events=intent_events,
         workflow_result=workflow_result,
     )

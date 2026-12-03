@@ -36,7 +36,7 @@ class SessionTemporalService:
         eeg_record_id: str | None = None,
         sampling_rate: int = 250,
         end_of_stream: bool = False,
-    ) -> tuple[list[WindowPrediction], list[str], list[str], list[PersistedIntentEvent]]:
+    ) -> tuple[list[WindowPrediction], list[str], list[str], list[PersistedIntentEvent], list[float]]:
         key = (user_id, session_id)
         with self._engines_lock:
             session_engine = self._engines.get(key)
@@ -75,6 +75,7 @@ class SessionTemporalService:
                 batch.intent_sequence,
                 batch.complete_intent_sequence,
                 persisted_events,
+                [item.confidence for item in session_engine.engine.completed_intent_blocks],
             )
 
     def reset(self, user_id: str, session_id: str) -> None:

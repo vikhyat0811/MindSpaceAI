@@ -1,16 +1,29 @@
-"""Deterministic selection/task workflow driven by six-second intent blocks."""
+"""Room-scoped context-aware EEG decisioning with explicit action confirmation."""
 
 from uuid import uuid4
 
+from app.agent.context_builder import build_decision_context
+from app.agent.decision_engine import evaluate_context
 from app.database.repositories.digital_twin import (
     get_or_create_digital_twin_for_user,
-    clear_pending_sequence_action,
     save_pending_sequence_action,
     set_selected_device_for_user,
 )
 
 
-def process_intent_sequence(user_id: str, session_id: str, sequence: list[str], room_id: str | None = None) -> dict:
+def process_intent_sequence(
+    user_id: str,
+    session_id: str,
+    sequence: list[str],
+    room_id: str | None = None,
+    block_confidences: list[float] | None = None,
+) -> dict:
+    """Evaluate intent against one room snapshot and only persist safe proposals.
+
+    The evaluator is pure. Selection changes are persisted only after a mapped
+    proposal, while device actions are stored as pending and still require the
+    existing explicit confirmation endpoint before simulation.
+    """
     if not sequence:
         return {"status": "NO_BLOCKS", "message": "No complete intent blocks were available."}
 
@@ -20,98 +33,95 @@ def process_intent_sequence(user_id: str, session_id: str, sequence: list[str], 
         else get_or_create_digital_twin_for_user(user_id, room_id)
     )
     room_id = twin.get("roomId", room_id or "room_default")
-    mapping = twin.get("intentWorkflow") or {}
-    selection_mappings = mapping.get("device_selection") or {}
-    action_mappings = mapping.get("device_actions") or {}
-    sequence_key = "+".join(sequence)
-    devices = twin.get("objectStates") or {}
-    selected_device_id = twin.get("selectedDeviceId")
-    existing_pending = twin.get("pendingSequenceAction") or {}
-    if existing_pending.get("action_id"):
-        if room_id == "room_default":
-            clear_pending_sequence_action(user_id, existing_pending["action_id"])
-        else:
-            clear_pending_sequence_action(user_id, existing_pending["action_id"], room_id)
-
-    if selected_device_id not in devices:
-        selected_device_id = None
-        if twin.get("selectedDeviceId"):
-            if room_id == "room_default":
-                set_selected_device_for_user(user_id, None)
-            else:
-                set_selected_device_for_user(user_id, None, room_id)
-
-    if selected_device_id is None:
-        device_id = selection_mappings.get(sequence_key)
-        if device_id not in devices:
-            return {
-                "status": "AWAITING_DEVICE_SELECTION",
-                "message": "No configured device-selection sequence matched this recording.",
-            }
-        if room_id == "room_default":
-            set_selected_device_for_user(user_id, device_id)
-        else:
-            set_selected_device_for_user(user_id, device_id, room_id)
-        device = devices[device_id]
+    if block_confidences is None:
         return {
-            "status": "DEVICE_SELECTED",
-            "message": f"{device.get('name') or device_id} is now selected. Upload another EEG recording for a task or the remove sequence to deselect it.",
-            "device_id": device_id,
-            "device_name": device.get("name") or device_id,
+            "status": "CLARIFY",
+            "message": "Intent confidence for each six-second block is unavailable; no room or device state was changed.",
+            "decision_outcome": "CLARIFY",
+            "reason_code": "BLOCK_CONFIDENCE_UNAVAILABLE",
         }
 
-    if sequence_key == mapping.get("remove_sequence"):
-        device = devices[selected_device_id]
-        if room_id == "room_default":
-            set_selected_device_for_user(user_id, None)
-        else:
-            set_selected_device_for_user(user_id, None, room_id)
+    try:
+        context = build_decision_context(twin, sequence, block_confidences)
+        proposal = evaluate_context(context)
+    except (AttributeError, TypeError, ValueError):
         return {
-            "status": "DEVICE_DESELECTED",
-            "message": f"{device.get('name') or selected_device_id} was removed from the active selection.",
-            "device_id": selected_device_id,
-            "device_name": device.get("name") or selected_device_id,
+            "status": "CLARIFY",
+            "message": "The current room context could not be validated; no action was proposed.",
+            "decision_outcome": "CLARIFY",
+            "reason_code": "INVALID_ROOM_CONTEXT",
         }
 
-    device = devices[selected_device_id]
-    configured_actions = action_mappings.get(selected_device_id) or {}
-    action_code = next(
-        (action for action, pattern in configured_actions.items() if pattern == sequence_key),
-        None,
-    )
-    if action_code is None:
-        return {
-            "status": "DEVICE_SELECTED",
-            "message": f"{device.get('name') or selected_device_id} remains selected; this sequence is not mapped to one of its tasks.",
-            "device_id": selected_device_id,
-            "device_name": device.get("name") or selected_device_id,
-        }
-
-    value = None
-    action = action_code
-    if action_code.startswith("SET_SPEED_"):
-        action = "SET_SPEED"
-        value = int(action_code.rsplit("_", 1)[1])
-    action_id = uuid4().hex
-    pending = {
-        "action_id": action_id,
-        "device_id": selected_device_id,
-        "action_type": action,
-        "value": value,
-        "session_id": session_id,
-        "intent_sequence": list(sequence),
-        "status": "PENDING",
+    outcome = proposal.outcome
+    result = {
+        "decision_id": proposal.decision_id,
+        "decision_outcome": outcome,
+        "reason_code": proposal.reason_code,
+        "message": proposal.explanation,
+        "device_id": proposal.device_id,
+        "device_name": proposal.device_name,
+        "intent_sequence": proposal.intent_sequence,
+        "block_confidences": list(block_confidences),
+        "twin_version": proposal.twin_version,
     }
-    if room_id == "room_default":
-        save_pending_sequence_action(user_id, pending)
-    else:
-        save_pending_sequence_action(user_id, pending, room_id)
-    return {
-        "status": "ACTION_PENDING_CONFIRMATION",
-        "message": f"{action_code.replace('_', ' ').title()} is mapped for {device.get('name') or selected_device_id}. Confirm to execute it in the virtual environment.",
-        "device_id": selected_device_id,
-        "device_name": device.get("name") or selected_device_id,
-        "action_id": action_id,
-        "action_type": action,
-        "action_value": value,
-    }
+
+    if outcome == "PROPOSE_SELECTION":
+        kwargs = {"expected_version": proposal.twin_version}
+        if room_id != "room_default":
+            kwargs["room_id"] = room_id
+        if not set_selected_device_for_user(user_id, proposal.device_id, **kwargs):
+            result.update(status="REJECT", decision_outcome="REJECT", reason_code="ROOM_CHANGED", message="The room changed while this selection was being processed. Reload the room and try again.")
+            return result
+        result.update(status="DEVICE_SELECTED", message=f"{proposal.device_name} is now selected in this room. Upload another EEG recording to request a task, or use the remove sequence to deselect it.")
+        return result
+
+    if outcome == "PROPOSE_DESELECTION":
+        kwargs = {"expected_version": proposal.twin_version}
+        if room_id != "room_default":
+            kwargs["room_id"] = room_id
+        if not set_selected_device_for_user(user_id, None, **kwargs):
+            result.update(status="REJECT", decision_outcome="REJECT", reason_code="ROOM_CHANGED", message="The room changed while this selection was being processed. Reload the room and try again.")
+            return result
+        result.update(status="DEVICE_DESELECTED", message=f"{proposal.device_name} was removed from the active selection in this room.")
+        return result
+
+    if outcome == "PROPOSE_ACTION":
+        action_id = uuid4().hex
+        pending = {
+            "action_id": action_id,
+            "device_id": proposal.device_id,
+            "action_type": proposal.action,
+            "value": proposal.value,
+            "session_id": session_id,
+            "intent_sequence": list(sequence),
+            "block_confidences": list(block_confidences),
+            "status": "PENDING",
+            "decision_id": proposal.decision_id,
+            "twin_version": proposal.twin_version,
+        }
+        kwargs = {"expected_version": proposal.twin_version}
+        if room_id != "room_default":
+            kwargs["room_id"] = room_id
+        saved = save_pending_sequence_action(user_id, pending, **kwargs)
+        if not saved:
+            result.update(
+                status="REJECT",
+                decision_outcome="REJECT",
+                reason_code="ROOM_CHANGED_OR_PENDING_ACTION_EXISTS",
+                message="The room changed or another action became pending. Reload the room before trying again.",
+                confirmation_required=False,
+            )
+            return result
+        result.update(
+            status="ACTION_PENDING_CONFIRMATION",
+            message=f"{proposal.action.replace('_', ' ').title()} is mapped for {proposal.device_name}. Review and confirm to execute it in the virtual environment.",
+            action_id=action_id,
+            action_type=proposal.action,
+            action_value=proposal.value,
+            confirmation_required=True,
+        )
+        return result
+
+    status = outcome if outcome in {"NO_ACTION", "CLARIFY", "REJECT"} else "CLARIFY"
+    result["status"] = status
+    return result

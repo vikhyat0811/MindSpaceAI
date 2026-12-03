@@ -49,6 +49,8 @@ class MindSpaceRepository {
     suspend fun getVirtualRooms() = api.getVirtualRooms().rooms
     suspend fun getDigitalTwins() = api.getDigitalTwins().twins
     suspend fun createVirtualRoom(name: String) = api.createVirtualRoom(VirtualRoomCreateRequest(name))
+    suspend fun renameVirtualRoom(roomId: String, name: String) =
+        api.renameVirtualRoom(roomId, VirtualRoomCreateRequest(name))
     suspend fun deleteVirtualRoom(roomId: String) = api.deleteVirtualRoom(roomId)
 
     suspend fun analyzeRoomVideo(video: File, roomId: String = activeRoomId()): RoomAnalysisResponse {

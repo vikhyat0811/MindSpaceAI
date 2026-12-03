@@ -4,6 +4,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.PATCH
 import retrofit2.http.DELETE
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -55,5 +56,9 @@ interface ApiService {
     suspend fun confirmSequenceAction(@Body request: SequenceActionConfirmationRequest): SequenceActionExecutionResponse
     @GET("api/virtual-rooms") suspend fun getVirtualRooms(): VirtualRoomsResponse
     @POST("api/virtual-rooms") suspend fun createVirtualRoom(@Body request: VirtualRoomCreateRequest): VirtualRoomSummary
+    @PATCH("api/virtual-rooms/{roomId}") suspend fun renameVirtualRoom(
+        @Path("roomId") roomId: String,
+        @Body request: VirtualRoomCreateRequest,
+    ): VirtualRoomSummary
     @DELETE("api/virtual-rooms/{roomId}") suspend fun deleteVirtualRoom(@Path("roomId") roomId: String)
 }

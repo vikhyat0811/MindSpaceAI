@@ -25,6 +25,7 @@ class TemporalProcessResponse(BaseModel):
     window_predictions: list[EEGWindowPredictionSchema]
     intent_sequence: list[str]
     complete_intent_sequence: list[str]
+    block_confidences: list[float]
     intent_events: list[IntentEventSchema]
     workflow_result: IntentWorkflowResult | None = None
 
@@ -96,7 +97,7 @@ def process_chunk(
         if request.eeg_record_id:
             _validate_eeg_record(request.eeg_record_id, request.session_id, user_id)
 
-        window_predictions, intent_sequence, complete_intent_sequence, events = session_temporal_service.process(
+        window_predictions, intent_sequence, complete_intent_sequence, events, block_confidences = session_temporal_service.process(
             user_id=user_id,
             session_id=request.session_id,
             eeg_data=np.asarray(request.eeg_data, dtype=np.float32),
@@ -121,7 +122,9 @@ def process_chunk(
                 )
             )
         workflow_result = (
-            process_intent_sequence(user_id, request.session_id, complete_intent_sequence, request.room_id)
+            process_intent_sequence(
+                user_id, request.session_id, complete_intent_sequence, request.room_id, block_confidences
+            )
             if request.end_of_stream
             else None
         )
@@ -129,6 +132,7 @@ def process_chunk(
             window_predictions=[EEGWindowPredictionSchema(**vars(item)) for item in window_predictions],
             intent_sequence=intent_sequence,
             complete_intent_sequence=complete_intent_sequence,
+            block_confidences=block_confidences,
             intent_events=response_events,
             workflow_result=workflow_result,
         )

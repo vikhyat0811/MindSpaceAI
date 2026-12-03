@@ -31,6 +31,8 @@ fun VirtualRoomsScreen(
     var loading by remember { mutableStateOf(true) }
     var creating by remember { mutableStateOf(false) }
     var roomName by remember { mutableStateOf("") }
+    var renamingRoom by remember { mutableStateOf<VirtualRoomSummary?>(null) }
+    var renameValue by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<VirtualRoomSummary?>(null) }
     var creatingScanRoom by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -105,6 +107,10 @@ fun VirtualRoomsScreen(
                             repository.saveActiveRoom(room.roomId)
                             onOpenRoom(room.roomId)
                         }) { Text(if (digitalTwins) "Open Digital Twin" else "Open room") }
+                        TextButton(onClick = {
+                            renameValue = room.name
+                            renamingRoom = room
+                        }) { Text("Rename") }
                         if (!digitalTwins && room.roomId != "room_default") {
                             TextButton(onClick = { deleting = room }) { Text("Delete", color = MindSpaceWarning) }
                         }
@@ -131,6 +137,28 @@ fun VirtualRoomsScreen(
         },
         dismissButton = { TextButton(onClick = { creating = false }) { Text("Cancel") } },
     )
+    renamingRoom?.let { room -> AlertDialog(
+        onDismissRequest = { renamingRoom = null },
+        title = { Text("Rename room") },
+        text = {
+            OutlinedTextField(
+                value = renameValue,
+                onValueChange = { renameValue = it.take(80) },
+                label = { Text("Room name") },
+                singleLine = true,
+            )
+        },
+        confirmButton = { TextButton(enabled = renameValue.isNotBlank(), onClick = {
+            scope.launch {
+                runCatching {
+                    repository.renameVirtualRoom(room.roomId, renameValue.trim())
+                    refresh()
+                }.onFailure { error = it.message ?: "Unable to rename room." }
+                renamingRoom = null
+            }
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { renamingRoom = null }) { Text("Cancel") } },
+    ) }
     deleting?.let { room -> AlertDialog(
         onDismissRequest = { deleting = null },
         title = { Text("Delete ${room.name}?") },

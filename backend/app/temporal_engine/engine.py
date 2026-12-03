@@ -1,7 +1,7 @@
 import numpy as np
 
 from .config import TemporalEngineConfig
-from .models import TemporalBatchResult
+from .models import TemporalBatchResult, IntentBlockPrediction
 from .windowing import EEGWindowBuffer
 from .smoother import PredictionSmoother
 from .state_machine import IntentStateMachine
@@ -14,6 +14,7 @@ class TemporalEngine:
         self.intent_block_votes = {}
         self.next_intent_block = 0
         self.completed_intent_sequence = []
+        self.completed_intent_blocks = []
         self.state_machine = IntentStateMachine(
             confirmation_windows=self.config.confirmation_windows,
             cooldown_windows=self.config.cooldown_windows,
@@ -27,6 +28,7 @@ class TemporalEngine:
         self.intent_block_votes.clear()
         self.next_intent_block = 0
         self.completed_intent_sequence.clear()
+        self.completed_intent_blocks.clear()
 
     def push(self, eeg_chunk):
         return self.push_with_predictions(eeg_chunk).events
@@ -40,6 +42,7 @@ class TemporalEngine:
         window_predictions = self.window_buffer.push(eeg_chunk)
         events = []
         intent_sequence = []
+        intent_blocks = []
 
         for wp in window_predictions:
             window_center = (wp.start_sample + wp.end_sample) // 2
@@ -91,6 +94,16 @@ class TemporalEngine:
                 )
                 intent_sequence.append(dominant)
                 self.completed_intent_sequence.append(dominant)
+                winning = [item for item in votes if item.prediction == dominant]
+                block = IntentBlockPrediction(
+                    block_index=self.next_intent_block,
+                    prediction=dominant,
+                    confidence=float(sum(item.confidence for item in winning) / len(winning)),
+                    winning_windows=len(winning),
+                    total_windows=len(votes),
+                )
+                intent_blocks.append(block)
+                self.completed_intent_blocks.append(block)
             self.next_intent_block += 1
 
         return TemporalBatchResult(
@@ -98,4 +111,5 @@ class TemporalEngine:
             intent_sequence=intent_sequence,
             complete_intent_sequence=list(self.completed_intent_sequence),
             events=events,
+            intent_blocks=intent_blocks,
         )

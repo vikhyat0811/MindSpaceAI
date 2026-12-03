@@ -1,6 +1,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+from pydantic import Field
 
 
 class IntentWorkflowResult(BaseModel):
@@ -9,9 +10,13 @@ class IntentWorkflowResult(BaseModel):
     status: Literal[
         "NO_BLOCKS",
         "AWAITING_DEVICE_SELECTION",
+        "AWAITING_DEVICE_SELECTION",
         "DEVICE_SELECTED",
         "DEVICE_DESELECTED",
         "ACTION_PENDING_CONFIRMATION",
+        "NO_ACTION",
+        "CLARIFY",
+        "REJECT",
     ]
     message: str
     device_id: str | None = None
@@ -19,6 +24,13 @@ class IntentWorkflowResult(BaseModel):
     action_id: str | None = None
     action_type: str | None = None
     action_value: int | None = None
+    decision_id: str | None = None
+    decision_outcome: str | None = None
+    reason_code: str | None = None
+    twin_version: int | None = None
+    confirmation_required: bool | None = None
+    intent_sequence: list[str] = Field(default_factory=list)
+    block_confidences: list[float] = Field(default_factory=list)
 
 
 class SequenceActionConfirmationRequest(BaseModel):

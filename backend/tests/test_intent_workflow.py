@@ -48,14 +48,17 @@ def test_six_second_block_majority_sequence_without_eeg_model(monkeypatch, label
     assert len(batch.window_predictions) == 8
     assert batch.intent_sequence == expected
     assert batch.complete_intent_sequence == expected
+    assert len(batch.intent_blocks) == len(expected)
+    assert all(block.prediction == label for block, label in zip(batch.intent_blocks, expected))
+    assert all(block.confidence >= 0.65 for block in batch.intent_blocks)
 
 
 def _twin_devices():
     return OrderedDict(
         [
-            ("lamp_01", {"name": "Lamp", "deviceType": "lamp", "availableActions": ["TURN_ON", "TURN_OFF"]}),
-            ("fan_01", {"name": "Fan", "deviceType": "fan", "availableActions": ["TURN_ON", "TURN_OFF", "SET_SPEED"]}),
-            ("tv_01", {"name": "TV", "deviceType": "tv", "availableActions": ["TURN_ON", "TURN_OFF"]}),
+            ("lamp_01", {"name": "Lamp", "deviceType": "lamp", "state": "OFF", "availableActions": ["TURN_ON", "TURN_OFF"]}),
+            ("fan_01", {"name": "Fan", "deviceType": "fan", "state": "OFF", "speed": 1, "availableActions": ["TURN_ON", "TURN_OFF", "SET_SPEED"]}),
+            ("tv_01", {"name": "TV", "deviceType": "tv", "state": "OFF", "availableActions": ["TURN_ON", "TURN_OFF"]}),
         ]
     )
 
@@ -150,6 +153,8 @@ def test_intent_sequence_selects_device_then_creates_mapped_task(monkeypatch):
         },
     }
     twin = {
+        "roomId": "room_default",
+        "version": 1,
         "objectStates": _twin_devices(),
         "intentWorkflow": user["preferences"]["agentic_ai"]["intent_workflow"],
     }
@@ -159,13 +164,13 @@ def test_intent_sequence_selects_device_then_creates_mapped_task(monkeypatch):
     monkeypatch.setattr(intent_workflow, "set_selected_device_for_user", set_selected)
     monkeypatch.setattr(intent_workflow, "save_pending_sequence_action", save_pending)
 
-    selected = intent_workflow.process_intent_sequence("user-1", "session-1", ["RIGHT"])
+    selected = intent_workflow.process_intent_sequence("user-1", "session-1", ["RIGHT"], block_confidences=[0.9])
     assert selected["status"] == "DEVICE_SELECTED"
     assert selected["device_id"] == "fan_01"
-    set_selected.assert_called_once_with("user-1", "fan_01")
+    set_selected.assert_called_once_with("user-1", "fan_01", expected_version=1)
 
     twin["selectedDeviceId"] = "fan_01"
-    pending = intent_workflow.process_intent_sequence("user-1", "session-1", ["LEFT", "RIGHT"])
+    pending = intent_workflow.process_intent_sequence("user-1", "session-1", ["LEFT", "RIGHT"], block_confidences=[0.9, 0.9])
     assert pending["status"] == "ACTION_PENDING_CONFIRMATION"
     assert pending["action_type"] == "SET_SPEED"
     assert pending["action_value"] == 2
@@ -186,20 +191,21 @@ def test_custom_device_can_be_selected_and_receive_a_mapped_task(monkeypatch):
         "device_actions": {device_id: {"TURN_ON": "RIGHT+LEFT+RIGHT"}},
         "remove_sequence": "RIGHT+RIGHT",
     }}}}
-    twin = {"objectStates": {device_id: device}, "intentWorkflow": user["preferences"]["agentic_ai"]["intent_workflow"]}
+    device["state"] = "OFF"
+    twin = {"roomId": "room_default", "version": 1, "objectStates": {device_id: device}, "intentWorkflow": user["preferences"]["agentic_ai"]["intent_workflow"]}
     set_selected = Mock()
     save_pending = Mock()
     monkeypatch.setattr(intent_workflow, "get_or_create_digital_twin_for_user", lambda _id: twin)
     monkeypatch.setattr(intent_workflow, "set_selected_device_for_user", set_selected)
     monkeypatch.setattr(intent_workflow, "save_pending_sequence_action", save_pending)
 
-    selection = intent_workflow.process_intent_sequence("user-1", "session-1", ["LEFT", "RIGHT", "LEFT"])
+    selection = intent_workflow.process_intent_sequence("user-1", "session-1", ["LEFT", "RIGHT", "LEFT"], block_confidences=[0.9, 0.9, 0.9])
     assert selection["status"] == "DEVICE_SELECTED"
     assert selection["device_id"] == device_id
 
     twin["selectedDeviceId"] = device_id
     task = intent_workflow.process_intent_sequence(
-        "user-1", "session-1", ["RIGHT", "LEFT", "RIGHT"]
+        "user-1", "session-1", ["RIGHT", "LEFT", "RIGHT"], block_confidences=[0.9, 0.9, 0.9]
     )
     assert task["status"] == "ACTION_PENDING_CONFIRMATION"
     assert task["device_id"] == device_id
@@ -208,24 +214,26 @@ def test_custom_device_can_be_selected_and_receive_a_mapped_task(monkeypatch):
 
 def test_remove_sequence_deselects_selected_device(monkeypatch):
     monkeypatch.setattr(intent_workflow, "get_or_create_digital_twin_for_user", lambda _id: {
+        "roomId": "room_default", "version": 1,
         "objectStates": _twin_devices(), "selectedDeviceId": "fan_01",
         "intentWorkflow": {"remove_sequence": "RIGHT+RIGHT"},
     })
     set_selected = Mock()
     monkeypatch.setattr(intent_workflow, "set_selected_device_for_user", set_selected)
 
-    result = intent_workflow.process_intent_sequence("user-1", "session-1", ["RIGHT", "RIGHT"])
+    result = intent_workflow.process_intent_sequence("user-1", "session-1", ["RIGHT", "RIGHT"], block_confidences=[0.9, 0.9])
 
     assert result["status"] == "DEVICE_DESELECTED"
     assert result["device_id"] == "fan_01"
-    set_selected.assert_called_once_with("user-1", None)
+    set_selected.assert_called_once_with("user-1", None, expected_version=1)
 
 
 def test_room_intent_workflow_uses_only_the_requested_room(monkeypatch):
     room_id = "room_bedroom"
     twin = {
         "roomId": room_id,
-        "objectStates": {"lamp_bedroom": {"name": "Bedside lamp"}},
+        "version": 1,
+        "objectStates": {"lamp_bedroom": {"name": "Bedside lamp", "state": "OFF", "availableActions": ["TURN_ON", "TURN_OFF"]}},
         "intentWorkflow": {"device_selection": {"LEFT+RIGHT": "lamp_bedroom"}},
     }
     load_twin = Mock(return_value=twin)
@@ -234,12 +242,54 @@ def test_room_intent_workflow_uses_only_the_requested_room(monkeypatch):
     monkeypatch.setattr(intent_workflow, "set_selected_device_for_user", set_selected)
 
     result = intent_workflow.process_intent_sequence(
-        "user-1", "session-1", ["LEFT", "RIGHT"], room_id=room_id,
+        "user-1", "session-1", ["LEFT", "RIGHT"], room_id=room_id, block_confidences=[0.9, 0.9],
     )
 
     assert result["status"] == "DEVICE_SELECTED"
     load_twin.assert_called_once_with("user-1", room_id)
-    set_selected.assert_called_once_with("user-1", "lamp_bedroom", room_id)
+    set_selected.assert_called_once_with(
+        "user-1", "lamp_bedroom", room_id=room_id, expected_version=1
+    )
+
+
+def test_workflow_fails_closed_without_block_confidence(monkeypatch):
+    twin = {
+        "roomId": "room_default",
+        "version": 1,
+        "objectStates": _twin_devices(),
+        "intentWorkflow": {"device_selection": {"LEFT": "lamp_01"}},
+    }
+    set_selected = Mock()
+    monkeypatch.setattr(intent_workflow, "get_or_create_digital_twin_for_user", lambda _id: twin)
+    monkeypatch.setattr(intent_workflow, "set_selected_device_for_user", set_selected)
+
+    result = intent_workflow.process_intent_sequence("user-1", "session-1", ["LEFT"])
+
+    assert result["status"] == "CLARIFY"
+    set_selected.assert_not_called()
+
+
+def test_workflow_does_not_discard_existing_pending_action(monkeypatch):
+    twin = {
+        "roomId": "room_default",
+        "version": 8,
+        "objectStates": _twin_devices(),
+        "selectedDeviceId": "lamp_01",
+        "pendingSequenceAction": {"action_id": "keep-me", "status": "PENDING"},
+        "intentWorkflow": {"device_actions": {"lamp_01": {"TURN_ON": "LEFT"}}},
+    }
+    save_pending = Mock()
+    monkeypatch.setattr(intent_workflow, "get_or_create_digital_twin_for_user", lambda _id: twin)
+    monkeypatch.setattr(intent_workflow, "save_pending_sequence_action", save_pending)
+
+    result = intent_workflow.process_intent_sequence(
+        "user-1", "session-1", ["LEFT"], block_confidences=[0.95]
+    )
+
+    assert result["status"] == "REJECT"
+    assert result["reason_code"] == "PENDING_ACTION_EXISTS"
+    assert twin["pendingSequenceAction"]["action_id"] == "keep-me"
+    save_pending.assert_not_called()
 
 
 def test_legacy_twin_is_copied_into_default_room_without_removing_source(monkeypatch):
@@ -404,3 +454,34 @@ def test_sequence_confirmation_endpoint_checks_and_executes_pending_action(monke
     assert response.new_state == "ON"
     fake_service.execute_action.assert_called_once()
     clear_pending.assert_called_once()
+
+
+def test_sequence_confirmation_rejects_proposal_after_room_version_changes(monkeypatch):
+    pending = {
+        "action_id": "action-stale",
+        "device_id": "lamp_01",
+        "action_type": "TURN_ON",
+        "session_id": "session-1",
+        "twin_version": 4,
+        "status": "PENDING",
+    }
+    fake_service = Mock()
+    monkeypatch.setattr(routes_virtual_environment, "get_session_for_user", lambda *_args, **_kwargs: {"_id": "session-1"})
+    monkeypatch.setattr(
+        routes_virtual_environment,
+        "claim_pending_sequence_action",
+        lambda *_args, **_kwargs: {"version": 8, "pendingSequenceAction": pending},
+    )
+    clear_pending = Mock()
+    monkeypatch.setattr(routes_virtual_environment, "clear_pending_sequence_action", clear_pending)
+    monkeypatch.setattr(routes_virtual_environment, "get_virtual_environment_service", lambda _id: fake_service)
+
+    with pytest.raises(HTTPException) as error:
+        routes_virtual_environment.confirm_sequence_action(
+            SequenceActionConfirmationRequest(action_id="action-stale", session_id="session-1", confirmed=True),
+            current_user={"_id": str(ObjectId())},
+        )
+
+    assert error.value.status_code == 409
+    clear_pending.assert_called_once()
+    fake_service.execute_action.assert_not_called()
