@@ -239,3 +239,8 @@ mongodb-data/
 *.bak
 *.backup
 *.old
+
+# Maintainer-only local notes (keep in local workspace, do not publish)
+/Project_Brief.md
+/PROJECT_STATUS.md
+/WORK_LOG.md
