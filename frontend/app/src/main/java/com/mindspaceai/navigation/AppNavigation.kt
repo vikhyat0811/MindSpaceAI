@@ -35,7 +35,6 @@ fun AppNavigation() {
         Screen.EEG -> EEGScreen(
             repository = repo,
             onBack = { screen = Screen.VirtualEnvironment },
-            onReviewIntent = { actionReturnScreen = Screen.VirtualEnvironment; screen = Screen.ActionSuggestion },
         )
         Screen.VirtualRooms -> VirtualRoomsScreen(
             repository = repo,

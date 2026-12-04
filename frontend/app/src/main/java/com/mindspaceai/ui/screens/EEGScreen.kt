@@ -19,28 +19,26 @@ import com.mindspaceai.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import retrofit2.HttpException
 import java.io.ByteArrayOutputStream
 
-private fun orderedPredictionTimeline(predictions: List<com.mindspaceai.network.EEGWindowPrediction>): String {
-    if (predictions.isEmpty()) return "No complete model-sized windows were produced."
-    val runs = mutableListOf<Pair<String, IntRange>>()
-    var runLabel = predictions.first().prediction
-    var runStart = 0
-    predictions.forEachIndexed { index, item ->
-        if (item.prediction != runLabel) {
-            runs += runLabel to (runStart..index - 1)
-            runLabel = item.prediction
-            runStart = index
+private fun eegUploadErrorMessage(exception: Exception): String {
+    val httpException = exception as? HttpException
+        ?: return exception.message ?: "Unable to process the selected recording."
+    val responseBody = runCatching {
+        httpException.response()?.errorBody()?.string()
+    }.getOrNull()
+    val detail = runCatching {
+        val value = JSONObject(responseBody.orEmpty()).opt("detail")
+        when (value) {
+            is String -> value
+            null -> null
+            else -> value.toString()
         }
-    }
-    runs += runLabel to (runStart..predictions.lastIndex)
-    return runs.joinToString(" → ") { (label, range) ->
-        val firstWindow = predictions[range.first].windowIndex + 1
-        val lastWindow = predictions[range.last].windowIndex + 1
-        "$label × ${range.count()} (windows $firstWindow–$lastWindow)"
-    }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+    return detail ?: httpException.message()
 }
-
 
 private const val MAX_RECORDING_BYTES = 64 * 1024 * 1024
 
@@ -74,13 +72,15 @@ private fun readRecording(context: Context, uri: Uri): ByteArray {
 
 
 @Composable
-fun EEGScreen(repository: MindSpaceRepository, onBack: () -> Unit, onReviewIntent: () -> Unit) {
+fun EEGScreen(repository: MindSpaceRepository, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var fileName by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("Select an EEG recording to upload") }
     var busy by remember { mutableStateOf(false) }
     var confirmingMappedAction by remember { mutableStateOf(false) }
+    var confirmedActionId by remember { mutableStateOf<String?>(null) }
+    var confirmationMessage by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<EEGUploadResponse?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -88,20 +88,17 @@ fun EEGScreen(repository: MindSpaceRepository, onBack: () -> Unit, onReviewInten
             scope.launch {
                 busy = true
                 result = null
+                confirmedActionId = null
+                confirmationMessage = null
                 fileName = selectedFileName(context, uri)
                 message = "Reading recording…"
                 try {
                     val bytes = withContext(Dispatchers.IO) { readRecording(context, uri) }
                     message = "Uploading and processing recording…"
                     result = repository.uploadEegRecording(fileName!!, bytes)
-                    val latest = result!!.intentEvents.lastOrNull()
-                    message = when {
-                        latest == null -> "Recording processed. No stable intent was emitted; a stable event needs at least 1,500 samples."
-                        latest.intent == "NO INTENT" -> "Recording processed. The temporal engine cleared the current intent."
-                        else -> "Stable ${latest.intent} intent detected and saved."
-                    }
+                    message = "Recording analyzed."
                 } catch (exception: Exception) {
-                    message = exception.message ?: "Unable to process the selected recording."
+                    message = eegUploadErrorMessage(exception)
                 } finally {
                     busy = false
                 }
@@ -128,34 +125,75 @@ fun EEGScreen(repository: MindSpaceRepository, onBack: () -> Unit, onReviewInten
         }
         Spacer(Modifier.height(12.dp))
         CardBox {
-            Eyebrow("Analysis")
-            Spacer(Modifier.height(5.dp))
-            Text("Inference and temporal intent", color = MindSpaceText, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Eyebrow("Result")
             Spacer(Modifier.height(8.dp))
-            Text(message, color = if (result != null) MindSpaceText else MindSpaceTextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+            if (result == null) {
+                Text(message, color = MindSpaceTextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+            }
             result?.let { uploaded ->
                 val pendingSequenceActionId = uploaded.workflowResult.actionId
-                Spacer(Modifier.height(12.dp))
-                Text("First window: ${uploaded.prediction}  •  confidence ${(uploaded.confidence * 100).toInt()}%", color = MindSpaceText)
-                Text("${uploaded.sampleCount} samples • ${uploaded.windowPredictions.size} overlapping windows • ${uploaded.intentEvents.size} stable events saved", color = MindSpaceTextSecondary, fontSize = 12.sp)
-                Spacer(Modifier.height(8.dp))
-                Text("Intent transition sequence", color = MindSpaceText, fontSize = 14.sp)
-                Text(uploaded.intentSequence.joinToString(" → ").ifEmpty { "No complete windows yet" }, color = MindSpaceCyan, fontSize = 16.sp)
-                Text("Each output is the dominant model label in one chronological 6-second block. Repeated labels in adjacent blocks are retained. Stable events used for action review are separate.", color = MindSpaceTextSecondary, fontSize = 11.sp)
-                Spacer(Modifier.height(6.dp))
-                Text("Per-window predictions", color = MindSpaceText, fontSize = 14.sp)
-                Text(orderedPredictionTimeline(uploaded.windowPredictions), color = MindSpacePrimary, fontSize = 13.sp, lineHeight = 19.sp)
-                Text("Arrow order is chronological. Each prediction comes from a 4-second window stepped every 2 seconds; LEFT → RIGHT differs from RIGHT → LEFT. These are successive windows, not simultaneous intents.", color = MindSpaceTextSecondary, fontSize = 11.sp)
-                Spacer(Modifier.height(8.dp))
-                Text("Stable intent events (used for action review)", color = MindSpaceText, fontSize = 13.sp)
-                uploaded.intentEvents.lastOrNull()?.let { event ->
-                    Spacer(Modifier.height(6.dp))
-                    Text("Latest intent: ${event.intent} (${event.eventType})", color = MindSpaceCyan, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                if (uploaded.intentSequence.isEmpty()) {
+                    Text("No intent caught", color = MindSpaceWarning, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                } else {
+                    val label = uploaded.intentSequence.joinToString(" → ")
+                    Text(
+                        if (uploaded.intentSequence.size == 1) "Intention caught: $label" else "Intention sequence caught: $label",
+                        color = MindSpaceCyan,
+                        fontSize = 20.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    )
                 }
+
                 Spacer(Modifier.height(8.dp))
-                Text("Device and task workflow", color = MindSpaceText, fontSize = 14.sp)
-                Text(uploaded.workflowResult.message, color = MindSpaceTextSecondary, fontSize = 12.sp)
-                if (uploaded.workflowResult.status == "ACTION_PENDING_CONFIRMATION" && pendingSequenceActionId != null) {
+                when (uploaded.workflowResult.status) {
+                    "DEVICE_SELECTED" -> Text(
+                        "${uploaded.workflowResult.deviceName ?: "Device"} selected. Upload another EEG recording to control it.",
+                        color = MindSpaceTextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    "DEVICE_DESELECTED" -> Text(
+                        "${uploaded.workflowResult.deviceName ?: "Device"} removed from the active selection.",
+                        color = MindSpaceTextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    "ACTION_PENDING_CONFIRMATION" -> {
+                        val actionLabel = when (uploaded.workflowResult.actionType) {
+                            "TURN_ON" -> "Turn on"
+                            "TURN_OFF" -> "Turn off"
+                            "SET_SPEED" -> "Set speed to ${uploaded.workflowResult.actionValue ?: "the mapped level"}"
+                            else -> uploaded.workflowResult.actionType?.replace('_', ' ') ?: "Run mapped task"
+                        }
+                        Text(
+                            "${uploaded.workflowResult.deviceName ?: "Selected device"}: $actionLabel",
+                            color = MindSpaceText,
+                            fontSize = 15.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        )
+                        if (confirmationMessage != null) {
+                            Text(confirmationMessage!!, color = MindSpaceCyan, fontSize = 13.sp)
+                        } else {
+                            Text("Confirm to apply this task to the virtual room.", color = MindSpaceTextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    "CLARIFY" -> Text(
+                        if (uploaded.workflowResult.message.contains("not mapped to select a device", ignoreCase = true)) {
+                            "No device selected. Use a sequence mapped to select a device first."
+                        } else uploaded.workflowResult.message,
+                        color = MindSpaceTextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    "NO_ACTION", "REJECT" -> Text(
+                        uploaded.workflowResult.message,
+                        color = MindSpaceTextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    else -> Unit
+                }
+
+                if (uploaded.workflowResult.status == "ACTION_PENDING_CONFIRMATION" &&
+                    pendingSequenceActionId != null && confirmedActionId != pendingSequenceActionId
+                ) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         enabled = !confirmingMappedAction,
@@ -164,19 +202,16 @@ fun EEGScreen(repository: MindSpaceRepository, onBack: () -> Unit, onReviewInten
                                 confirmingMappedAction = true
                                 try {
                                     val execution = repository.confirmSequenceAction(pendingSequenceActionId)
-                                    message = execution.message
+                                    confirmationMessage = execution.message
+                                    confirmedActionId = pendingSequenceActionId
                                 } catch (exception: Exception) {
-                                    message = exception.message ?: "Unable to execute the mapped task."
+                                    confirmationMessage = exception.message ?: "Unable to execute the mapped task."
                                 } finally {
                                     confirmingMappedAction = false
                                 }
                             }
                         },
                     ) { Text(if (confirmingMappedAction) "Executing…" else "Confirm mapped task") }
-                }
-                if (uploaded.intentEvents.lastOrNull()?.let { it.intent != "NO INTENT" && it.eventId != null } == true) {
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(onClick = onReviewIntent) { Text("Review intent and action") }
                 }
             }
             if (busy) {
