@@ -11,6 +11,8 @@ class DeviceState(BaseModel):
     device_type: str
     state: str
     properties: dict[str, Any] = Field(default_factory=dict)
+    property_options: dict[str, list[str]] = Field(default_factory=dict)
+    property_labels: dict[str, str] = Field(default_factory=dict)
 
 
 class EnvironmentState(BaseModel):

@@ -57,6 +57,7 @@ Engines are held in process memory and keyed by authenticated user and session.
 - `GET /api/digital-twin/devices/{device_id}`
 - `POST /api/digital-twin/actions`
 - `GET /api/virtual-environment`
+- `POST /api/virtual-environment/selection/clear`
 - `GET /api/virtual-environment/device-catalog`
 - `POST /api/virtual-environment/devices`
 - `DELETE /api/virtual-environment/devices/{device_id}`
@@ -74,16 +75,22 @@ allows the supported virtual actions; it is not an AI decision engine.
 The Virtual Environment is hydrated from the user's MongoDB Digital Twin, so
 both APIs expose one canonical device state. Its action endpoint requires an
 authenticated user, an active `session_id`, a supported `TURN_ON`, `TURN_OFF`,
-or Fan `SET_SPEED` action, and `confirmed: true`. It runs the shared simulator,
+legacy Fan `SET_SPEED`, or configured `SET_PROPERTY` action, and `confirmed: true`.
+A `SET_PROPERTY` request includes `property_name` and `property_value`; the backend
+accepts only a value configured for that device. It runs the shared simulator,
 updates the Digital Twin with compare-and-set, and records the state transition
 in `application_logs`. Agent-confirmed actions validated through the Digital
 Twin route use the same simulator and persistence path.
 
 Users can add devices with their own name and type; the catalog endpoint still
-lists Lamp, Fan, and TV as examples. Custom device types receive simulated
-`TURN_ON` and `TURN_OFF` actions. Fan additionally supports `SET_SPEED` levels
-1-3. Every saved device participates in the same Digital Twin persistence,
-manual controls, sequence mappings, auto-mapping, and removal flow. The
+lists Lamp, Fan, and TV as examples. Devices default to `TURN_ON` and `TURN_OFF`.
+Device creation can include `additional_states`, each with a setting `name`,
+allowed `options`, and `initial_value`; configured settings persist as current
+`properties`, `propertyOptions`, and `propertyLabels`. Devices with settings
+also support `SET_PROPERTY`. New devices receive only the extra settings the
+user adds. Existing demo Fans with speed settings remain supported. Every saved
+device participates in the same Digital Twin persistence, manual controls,
+sequence mappings, auto-mapping, and removal flow. The
 application imposes no device-count cap; storage remains subject to MongoDB's
 document-size limit. Adding a device requires updating the intent mappings
 before it can be selected or controlled by EEG sequences.
@@ -97,6 +104,10 @@ mappings. Use its `room_id` query parameter on Virtual Environment, Digital Twin
 and mapping routes, or the `room_id` field on action/temporal requests. EEG file
 uploads accept `room_id` as a query parameter. `GET /api/digital-twin/rooms`
 lists each room's Digital Twin summary.
+The Android app clears the selected device when the user exits a Virtual Room,
+and clears stale selection before opening one after an interrupted app session.
+Any unconfirmed sequence action is cancelled during that reset. Returning from
+the room to its EEG upload screen does not clear the selection.
 
 `POST /api/digital-twin/analyze-room?room_id=...&file_name=...` accepts a raw
 video request body for a room walkthrough (MP4, MOV, M4V, AVI, MKV, or WebM;
@@ -118,6 +129,8 @@ camera angles, or similar-looking objects can cause misses or false detections.
 mappings. `POST /api/users/me/preferences/intent-workflow/auto-map` assigns
 patterns for each user's devices and returns the mapping summary. Selection
 patterns are generated on demand and are not limited to the old fixed set.
+Configured property choices can be mapped with action keys in the form
+`SET_PROPERTY:<property_key>:<option_value>`.
 Exact patterns use plus-separated block labels, for example `LEFT+RIGHT`. The upload
 route processes a recording's full `intent_sequence`: with no opted device it
 tries device selection; with a selected device it checks the remove pattern,

@@ -45,7 +45,7 @@ class MindSpaceRepository {
         store.sessionId() ?: throw IllegalStateException("Sign in to create an active session first.")
 
     fun activeRoomId(): String = store.activeRoomId() ?: "room_default"
-    fun saveActiveRoom(roomId: String) = store.saveActiveRoomId(roomId)
+    fun saveActiveRoom(roomId: String?) = store.saveActiveRoomId(roomId)
     suspend fun getVirtualRooms() = api.getVirtualRooms().rooms
     suspend fun getDigitalTwins() = api.getDigitalTwins().twins
     suspend fun createVirtualRoom(name: String) = api.createVirtualRoom(VirtualRoomCreateRequest(name))
@@ -147,9 +147,11 @@ class MindSpaceRepository {
         )
 
     suspend fun getVirtualEnvironment() = api.getVirtualEnvironment(activeRoomId())
+    suspend fun clearVirtualEnvironmentSelection(roomId: String = activeRoomId()) =
+        api.clearVirtualEnvironmentSelection(roomId)
     suspend fun getDeviceCatalog() = api.getDeviceCatalog()
-    suspend fun addVirtualDevice(deviceType: String, name: String) =
-        api.addVirtualDevice(activeRoomId(), DeviceCreateRequest(deviceType = deviceType, name = name))
+    suspend fun addVirtualDevice(deviceType: String, name: String, additionalStates: List<DevicePropertyDefinition> = emptyList()) =
+        api.addVirtualDevice(activeRoomId(), DeviceCreateRequest(deviceType = deviceType, name = name, additionalStates = additionalStates))
     suspend fun removeVirtualDevice(deviceId: String) = api.removeVirtualDevice(deviceId, activeRoomId())
     suspend fun getIntentWorkflowMapping() = api.getIntentWorkflowMapping(activeRoomId())
     suspend fun saveIntentWorkflowMapping(mapping: IntentWorkflowMapping) = api.saveIntentWorkflowMapping(activeRoomId(), mapping)
@@ -162,7 +164,12 @@ class MindSpaceRepository {
             roomId = activeRoomId(),
         ),
     )
-    suspend fun executeVirtualAction(action: String, target: String) =
+    suspend fun executeVirtualAction(
+        action: String,
+        target: String,
+        propertyName: String? = null,
+        propertyValue: String? = null,
+    ) =
         api.executeVirtualAction(
             VirtualActionRequest(
                 action = action,
@@ -170,6 +177,8 @@ class MindSpaceRepository {
                 sessionId = requireSessionId(),
                 confirmed = true,
                 roomId = activeRoomId(),
+                propertyName = propertyName,
+                propertyValue = propertyValue,
             ),
         )
 }

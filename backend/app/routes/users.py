@@ -115,6 +115,15 @@ def _save_workflow_preferences(user: dict, mapping: IntentWorkflowMapping, room_
         valid_actions = available & {"TURN_ON", "TURN_OFF"}
         if device_type == "fan" and "SET_SPEED" in available:
             valid_actions.update({"SET_SPEED_1", "SET_SPEED_2", "SET_SPEED_3"})
+        property_options = device.get("propertyOptions") or {}
+        if isinstance(property_options, dict):
+            valid_actions.update(
+                f"SET_PROPERTY:{property_name}:{option}"
+                for property_name, options in property_options.items()
+                if isinstance(options, list)
+                for option in options
+                if isinstance(property_name, str) and isinstance(option, str)
+            )
         if set(action_mappings) - valid_actions:
             raise HTTPException(status_code=422, detail=f"Unsupported task action for device '{device_id}'.")
         if set(action_mappings) != valid_actions:
@@ -159,13 +168,22 @@ def auto_map_intent_workflow(user=Depends(get_current_user), room_id: str = "roo
     used_task_sequences = set()
     for device_id, device in devices.items():
         device_type = str(device.get("deviceType") or device.get("device_type") or "").lower()
+        available = {str(item).upper() for item in device.get("availableActions", device.get("available_actions", []))}
         task_actions = {"TURN_ON": "LEFT", "TURN_OFF": "RIGHT"}
-        if device_type == "fan":
+        if device_type == "fan" and "SET_SPEED" in available:
             task_actions.update({
                 "SET_SPEED_1": "LEFT+LEFT",
                 "SET_SPEED_2": "LEFT+RIGHT",
                 "SET_SPEED_3": "RIGHT+LEFT",
             })
+        used = set(task_actions.values())
+        property_options = device.get("propertyOptions") or {}
+        for property_name, options in property_options.items():
+            for option in options:
+                action_code = f"SET_PROPERTY:{property_name}:{option}"
+                sequence = next(candidate for candidate in candidate_sequences() if candidate not in used)
+                task_actions[action_code] = sequence
+                used.add(sequence)
         actions[device_id] = task_actions
         used_task_sequences.update(task_actions.values())
 

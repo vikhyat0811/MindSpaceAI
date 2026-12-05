@@ -132,6 +132,8 @@ data class IntentWorkflowResult(
     @SerializedName("action_id") val actionId: String? = null,
     @SerializedName("action_type") val actionType: String? = null,
     @SerializedName("action_value") val actionValue: Int? = null,
+    @SerializedName("property_name") val propertyName: String? = null,
+    @SerializedName("property_value") val propertyValue: String? = null,
 )
 data class SequenceActionConfirmationRequest(
     @SerializedName("action_id") val actionId: String,
@@ -166,7 +168,9 @@ data class DeviceState(
     val name: String,
     @SerializedName("device_type") val deviceType: String,
     val state: String,
-    val properties: Map<String, Any?> = emptyMap()
+    val properties: Map<String, Any?> = emptyMap(),
+    @SerializedName("property_options") val propertyOptions: Map<String, List<String>> = emptyMap(),
+    @SerializedName("property_labels") val propertyLabels: Map<String, String> = emptyMap(),
 )
 data class DigitalTwinActionRequest(
     @SerializedName("action_id") val actionId: String? = null,
@@ -194,6 +198,10 @@ data class VirtualEnvironmentState(
     @SerializedName("selected_device_id") val selectedDeviceId: String? = null,
     @SerializedName("room_id") val roomId: String = "room_default",
 )
+data class SelectionClearResponse(
+    val cleared: Boolean,
+    @SerializedName("pending_action_cancelled") val pendingActionCancelled: Boolean = false,
+)
 data class DeviceCatalogItem(
     @SerializedName("device_type") val deviceType: String,
     val name: String,
@@ -202,7 +210,15 @@ data class DeviceCatalogItem(
 data class DeviceCreateRequest(
     @SerializedName("device_type") val deviceType: String,
     val name: String? = null,
+    @SerializedName("additional_states") val additionalStates: List<DevicePropertyDefinition> = emptyList(),
 )
+
+data class DevicePropertyDefinition(
+    val name: String,
+    val options: List<String>,
+    @SerializedName("initial_value") val initialValue: String,
+)
+
 data class DeviceMutationResponse(
     @SerializedName("device_id") val deviceId: String,
     val name: String,
@@ -211,6 +227,9 @@ data class DeviceMutationResponse(
     val speed: Int? = null,
     val position: List<Float>? = null,
     @SerializedName("availableActions") val availableActions: List<String> = emptyList(),
+    val properties: Map<String, Any?> = emptyMap(),
+    @SerializedName("propertyOptions") val propertyOptions: Map<String, List<String>> = emptyMap(),
+    @SerializedName("propertyLabels") val propertyLabels: Map<String, String> = emptyMap(),
 )
 data class VirtualObject(
     @SerializedName("object_id") val objectId: String,
@@ -219,7 +238,9 @@ data class VirtualObject(
     val position: List<Float>? = null,
     val state: String? = null,
     val properties: Map<String, Any?> = emptyMap(),
-    @SerializedName("available_actions") val availableActions: List<String> = emptyList()
+    @SerializedName("available_actions") val availableActions: List<String> = emptyList(),
+    @SerializedName("property_options") val propertyOptions: Map<String, List<String>> = emptyMap(),
+    @SerializedName("property_labels") val propertyLabels: Map<String, String> = emptyMap(),
 )
 
 data class VirtualActionRequest(
@@ -228,6 +249,8 @@ data class VirtualActionRequest(
     @SerializedName("session_id") val sessionId: String,
     val confirmed: Boolean,
     @SerializedName("room_id") val roomId: String = "room_default",
+    @SerializedName("property_name") val propertyName: String? = null,
+    @SerializedName("property_value") val propertyValue: String? = null,
 )
 
 data class VirtualRoomSummary(

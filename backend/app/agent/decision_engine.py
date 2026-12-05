@@ -24,7 +24,8 @@ def evaluate_context(
     sequence = list(context.intent_sequence)
     sequence_key = "+".join(sequence)
 
-    def result(outcome, reason, explanation, device_id=None, action=None, value=None, confirm=False):
+    def result(outcome, reason, explanation, device_id=None, action=None, value=None, confirm=False,
+               property_name=None, property_value=None):
         device = context.devices.get(device_id) if device_id else None
         return AgentDecisionProposal(
             decision_id=uuid4().hex,
@@ -36,6 +37,8 @@ def evaluate_context(
             device_name=device.name if device else None,
             action=action,
             value=value,
+            property_name=property_name,
+            property_value=property_value,
             confirmation_required=confirm,
             reason_code=reason,
             explanation=explanation,
@@ -74,12 +77,23 @@ def evaluate_context(
 
     action = action_code
     value = None
+    property_name = None
+    property_value = None
     if action_code.startswith("SET_SPEED_"):
         raw_value = action_code.removeprefix("SET_SPEED_")
         if raw_value not in {"1", "2", "3"}:
             return result("REJECT", "INVALID_ACTION_VALUE", "The configured Fan speed is outside the supported range.", selected)
         action = "SET_SPEED"
         value = int(raw_value)
+    elif action_code.startswith("SET_PROPERTY:"):
+        parts = action_code.split(":", 2)
+        if len(parts) != 3:
+            return result("REJECT", "INVALID_PROPERTY_ACTION", "The configured device setting action is invalid.", selected)
+        _, property_name, property_value = parts
+        options = selected_device.property_options.get(property_name)
+        if not property_name or options is None or property_value not in options:
+            return result("REJECT", "UNSUPPORTED_PROPERTY_VALUE", "The configured setting value is not supported by this device.", selected)
+        action = "SET_PROPERTY"
 
     if action not in selected_device.available_actions:
         return result("REJECT", "ACTION_NOT_SUPPORTED", "The selected device does not support this action.", selected)
@@ -92,6 +106,8 @@ def evaluate_context(
         return result("NO_ACTION", "REQUESTED_STATE_ALREADY_HOLDS", f"{selected_device.name} is already off.", selected)
     if action == "SET_SPEED" and selected_device.properties.get("speed") == value:
         return result("NO_ACTION", "REQUESTED_STATE_ALREADY_HOLDS", f"{selected_device.name} is already set to speed {value}.", selected)
+    if action == "SET_PROPERTY" and str(selected_device.properties.get(property_name)) == property_value:
+        return result("NO_ACTION", "REQUESTED_PROPERTY_ALREADY_HOLDS", f"{selected_device.name} {property_name} is already set to {property_value}.", selected)
 
     return result(
         "PROPOSE_ACTION",
@@ -101,4 +117,6 @@ def evaluate_context(
         action,
         value,
         confirm=True,
+        property_name=property_name,
+        property_value=property_value,
     )

@@ -19,12 +19,14 @@ validated software action succeeds.
 
 New user rooms are initialized with software fixtures `lamp_01`, `fan_01`, and
 `tv_01`. Users can add devices with custom names and types or remove any device
-from their own room. Custom devices support simulated ON/OFF state changes;
-Fan also supports speed levels 1-3. There is no application-level device-count
-cap, though the single MongoDB Digital Twin document is subject to MongoDB's
-document-size limit. These are software fixtures, not claims about the user's
-physical room. Android renders the user's persisted device inventory in a
-two-column room overview that grows vertically as devices are added.
+from their own room. Every new device starts with ON/OFF. When adding a device,
+users can configure extra settings with allowed values and an initial value;
+the Twin stores both the current property values and the allowed options. A
+legacy demo Fan retains its speed levels. Android shows current settings in the
+room overview and provides confirmed controls to choose an allowed value. There
+is no application-level device-count cap, though each MongoDB Twin document is
+subject to MongoDB's document-size limit. These are software fixtures, not
+claims about the user's physical room.
 
 ## Action path
 
@@ -36,9 +38,11 @@ The Virtual Environment service is the shared execution boundary for both
 intent-driven actions and explicitly confirmed simulator controls. The
 Digital Twin remains independent of the EEG model and temporal processing.
 
-## Not implemented
+## Product boundary
 
-- Camera/VLM perception or room scanning
+- Room video analysis returns candidate devices for user review; it does not
+  establish physical device state.
 - Physical-device control
-- Contextual Agentic AI reasoning
+- Decisions use deterministic, room-scoped context and configured mappings;
+  they do not use a generative AI model.
 - A 3D renderer (the Android prototype provides a 2D room view)

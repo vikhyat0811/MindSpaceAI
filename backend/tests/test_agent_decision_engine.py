@@ -44,6 +44,35 @@ def test_context_decision_proposes_mapped_action_but_never_executes_it():
     assert proposal.confirmation_required is True
 
 
+def test_context_decision_proposes_a_configured_device_property():
+    context = AgentDecisionContext(
+        room_id="room_kitchen",
+        twin_version=8,
+        intent_sequence=["LEFT", "RIGHT"],
+        block_confidences=[0.92, 0.9],
+        selected_device_id="air_conditioner_01",
+        devices={
+            "air_conditioner_01": DecisionDeviceContext(
+                name="Bedroom AC",
+                device_type="air_conditioner",
+                state="ON",
+                available_actions=["TURN_ON", "TURN_OFF", "SET_PROPERTY"],
+                properties={"mode": "Cool"},
+                property_options={"mode": ["Cool", "Heat", "Fan"]},
+            ),
+        },
+        device_actions={"air_conditioner_01": {"SET_PROPERTY:mode:Heat": "LEFT+RIGHT"}},
+    )
+
+    proposal = evaluate_context(context)
+
+    assert proposal.outcome == "PROPOSE_ACTION"
+    assert proposal.action == "SET_PROPERTY"
+    assert proposal.property_name == "mode"
+    assert proposal.property_value == "Heat"
+    assert proposal.confirmation_required is True
+
+
 def test_context_decision_respects_current_device_state():
     proposal = evaluate_context(_context(["RIGHT"], selected="lamp_a", state="ON", confidence=[0.93]))
 

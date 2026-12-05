@@ -34,6 +34,8 @@ class VirtualEnvironment:
                     position=(4.1, 3.0),
                     state="OFF",
                     properties={"speed": 1},
+                    property_options={"speed": ["1", "2", "3"]},
+                    property_labels={"speed": "Speed"},
                     available_actions=["TURN_ON", "TURN_OFF", "SET_SPEED"],
                 ),
                 "tv_01": VirtualObject(
@@ -59,6 +61,8 @@ class VirtualEnvironment:
         action: str,
         target: str,
         value=None,
+        property_name: str | None = None,
+        property_value: str | None = None,
     ) -> dict:
         obj = self._state.objects.get(target)
 
@@ -80,14 +84,24 @@ class VirtualEnvironment:
             obj.state = "ON"
             obj.properties["speed"] = value
 
+        elif action == "SET_PROPERTY":
+            options = obj.property_options.get(property_name or "")
+            if options is None or property_value not in options:
+                return self._failure(action, target, "The selected value is not supported by this device setting.")
+            obj.properties[property_name] = property_value
+
         else:
             return self._failure(action, target, "Unsupported action.")
 
+        message = "Virtual action executed successfully."
+        if action == "SET_PROPERTY":
+            label = obj.property_labels.get(property_name or "", property_name or "setting")
+            message = f"{label} set to {property_value}."
         result = {
             "success": True,
             "action": action,
             "target": target,
-            "message": "Virtual action executed successfully.",
+            "message": message,
             "object_state": self._serialize_object(obj),
         }
         self._state.last_execution = result
@@ -110,4 +124,6 @@ class VirtualEnvironment:
             "position": obj.position,
             "state": obj.state,
             "properties": dict(obj.properties),
+            "property_options": {key: list(values) for key, values in obj.property_options.items()},
+            "property_labels": dict(obj.property_labels),
         }

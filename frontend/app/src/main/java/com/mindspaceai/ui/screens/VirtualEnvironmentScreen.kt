@@ -1,5 +1,6 @@
 package com.mindspaceai.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +21,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.mindspaceai.network.VirtualEnvironmentState
 import com.mindspaceai.network.VirtualObject
 import com.mindspaceai.network.IntentWorkflowMapping
+import com.mindspaceai.network.DevicePropertyDefinition
 import com.mindspaceai.repository.MindSpaceRepository
 import com.mindspaceai.ui.components.CardBox
 import com.mindspaceai.ui.components.Eyebrow
@@ -64,10 +68,13 @@ fun VirtualEnvironmentScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var executing by remember { mutableStateOf(false) }
+    var leavingRoom by remember { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<Pair<String, VirtualObject>?>(null) }
+    var pendingPropertyChange by remember { mutableStateOf<PendingPropertyChange?>(null) }
     var pendingRemoval by remember { mutableStateOf<VirtualObject?>(null) }
     var deviceName by remember { mutableStateOf("") }
     var deviceType by remember { mutableStateOf("") }
+    var additionalStateDrafts by remember { mutableStateOf(listOf<DeviceStateDraft>()) }
     var addingDevice by remember { mutableStateOf(false) }
     var savingMappings by remember { mutableStateOf(false) }
     var workflowMapping by remember { mutableStateOf(IntentWorkflowMapping()) }
@@ -98,7 +105,25 @@ fun VirtualEnvironmentScreen(
         }
     }
 
-    ScreenScaffold(environment?.name ?: "Virtual Environment", onBack) {
+    val closeRoom: () -> Unit = {
+        if (!leavingRoom) {
+            leavingRoom = true
+            scope.launch {
+                try {
+                    repository.clearVirtualEnvironmentSelection()
+                    repository.saveActiveRoom(null)
+                    onBack()
+                } catch (exception: Exception) {
+                    error = exception.message ?: "Unable to close the room and clear its selected device. Try again."
+                    leavingRoom = false
+                }
+            }
+        }
+    }
+
+    BackHandler(enabled = !leavingRoom, onBack = closeRoom)
+
+    ScreenScaffold(environment?.name ?: "Virtual Environment", closeRoom) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -124,7 +149,7 @@ fun VirtualEnvironmentScreen(
                     environment != null,
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = onUploadEEG, enabled = !loading && environment != null) {
+                Button(onClick = onUploadEEG, enabled = !loading && !leavingRoom && environment != null) {
                     Text("Upload EEG recording")
                 }
             }
@@ -136,7 +161,7 @@ fun VirtualEnvironmentScreen(
                 Text("Add a device", color = MindSpaceText, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Add any device you want. Custom devices support ON/OFF controls; Fan also includes speed levels.",
+                    "Every device starts with ON/OFF. Add optional settings such as speed, temperature, or mode with their allowed values.",
                     color = MindSpaceTextSecondary,
                     fontSize = 12.sp,
                 )
@@ -158,6 +183,39 @@ fun VirtualEnvironmentScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
+                Text("Additional device settings", color = MindSpaceText, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text("Optional. Example: Speed with values 1, 2, 3 and initial value 1.", color = MindSpaceTextSecondary, fontSize = 12.sp)
+                additionalStateDrafts.forEachIndexed { index, draft ->
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = draft.name,
+                        onValueChange = { value -> additionalStateDrafts = additionalStateDrafts.toMutableList().also { it[index] = draft.copy(name = value.take(40)) } },
+                        label = { Text("Setting name (for example, Speed)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = draft.options,
+                        onValueChange = { value -> additionalStateDrafts = additionalStateDrafts.toMutableList().also { it[index] = draft.copy(options = value.take(240)) } },
+                        label = { Text("Allowed values, comma-separated") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = draft.initialValue,
+                        onValueChange = { value -> additionalStateDrafts = additionalStateDrafts.toMutableList().also { it[index] = draft.copy(initialValue = value.take(40)) } },
+                        label = { Text("Initial value (must match one option)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(onClick = { additionalStateDrafts = additionalStateDrafts.filterIndexed { draftIndex, _ -> draftIndex != index } }) {
+                        Text("Remove setting")
+                    }
+                }
+                TextButton(onClick = { additionalStateDrafts = additionalStateDrafts + DeviceStateDraft() }) {
+                    Text("Add a setting")
+                }
+                Spacer(Modifier.height(8.dp))
                 Button(
                     enabled = !addingDevice && deviceName.isNotBlank() && deviceType.isNotBlank(),
                     onClick = {
@@ -165,7 +223,8 @@ fun VirtualEnvironmentScreen(
                             addingDevice = true
                             error = null
                             try {
-                                val added = repository.addVirtualDevice(deviceType, deviceName)
+                                val extraStates = parseDeviceStateDrafts(additionalStateDrafts)
+                                val added = repository.addVirtualDevice(deviceType, deviceName, extraStates)
                                 refreshEnvironment()
                                 workflowMapping = repository.getIntentWorkflowMapping()
                                 selectionPatterns = environment?.objects?.keys?.associateWith { id ->
@@ -176,6 +235,7 @@ fun VirtualEnvironmentScreen(
                                 }.orEmpty()
                                 deviceName = ""
                                 deviceType = ""
+                                additionalStateDrafts = emptyList()
                                 message = "${added.name} added. Save intent mappings to include it in EEG control."
                             } catch (exception: Exception) {
                                 error = exception.message ?: "Unable to add this device."
@@ -206,6 +266,9 @@ fun VirtualEnvironmentScreen(
                         obj = obj,
                         enabled = !executing,
                         onAction = { action -> pendingAction = action to obj },
+                        onSetProperty = { propertyName, propertyValue ->
+                            pendingPropertyChange = PendingPropertyChange(obj, propertyName, propertyValue)
+                        },
                         onRemove = { pendingRemoval = obj },
                     )
                     Spacer(Modifier.height(10.dp))
@@ -261,7 +324,7 @@ fun VirtualEnvironmentScreen(
                                     val updated = taskPatterns[obj.objectId].orEmpty() + (action to value.uppercase().replace(" ", ""))
                                     taskPatterns = taskPatterns + (obj.objectId to updated)
                                 },
-                                label = { Text("$action sequence") },
+                                label = { Text("${taskActionLabel(obj, action)} sequence") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -311,7 +374,7 @@ fun VirtualEnvironmentScreen(
                     )
                     workflowMapping.deviceActions.forEach { (id, mappings) ->
                         Text(
-                            "${current.objects[id]?.name ?: id}: ${mappings.entries.joinToString { (action, sequence) -> "$sequence → $action" }}",
+                            "${current.objects[id]?.name ?: id}: ${mappings.entries.joinToString { (action, sequence) -> "$sequence → ${taskActionLabel(current.objects[id], action)}" }}",
                             color = MindSpaceTextSecondary,
                             fontSize = 11.sp,
                         )
@@ -368,6 +431,48 @@ fun VirtualEnvironmentScreen(
         )
     }
 
+    pendingPropertyChange?.let { change ->
+        val propertyLabel = change.obj.propertyLabels[change.propertyName]
+            ?: change.propertyName.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        val currentValue = displayPropertyValue(change.obj.properties[change.propertyName])
+        AlertDialog(
+            onDismissRequest = { if (!executing) pendingPropertyChange = null },
+            title = { Text("Confirm setting change") },
+            text = {
+                Text("Set ${change.obj.name} $propertyLabel from $currentValue to ${change.propertyValue}? The change will be saved to this room's Digital Twin.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !executing,
+                    onClick = {
+                        scope.launch {
+                            executing = true
+                            error = null
+                            try {
+                                val result = repository.executeVirtualAction(
+                                    action = "SET_PROPERTY",
+                                    target = change.obj.objectId,
+                                    propertyName = change.propertyName,
+                                    propertyValue = change.propertyValue,
+                                )
+                                refreshEnvironment()
+                                message = result.message
+                            } catch (exception: Exception) {
+                                error = exception.message ?: "Unable to update this device setting."
+                            } finally {
+                                executing = false
+                                pendingPropertyChange = null
+                            }
+                        }
+                    },
+                ) { Text(if (executing) "Saving…" else "Confirm") }
+            },
+            dismissButton = {
+                TextButton(enabled = !executing, onClick = { pendingPropertyChange = null }) { Text("Cancel") }
+            },
+        )
+    }
+
     pendingRemoval?.let { obj ->
         AlertDialog(
             onDismissRequest = { if (!executing) pendingRemoval = null },
@@ -408,24 +513,77 @@ fun VirtualEnvironmentScreen(
     }
 }
 
-private fun supportedIntentTasks(obj: VirtualObject): List<String> =
-    if (obj.objectType.equals("fan", ignoreCase = true)) {
-        listOf("TURN_ON", "TURN_OFF", "SET_SPEED_1", "SET_SPEED_2", "SET_SPEED_3")
-    } else {
-        listOf("TURN_ON", "TURN_OFF")
+private fun supportedIntentTasks(obj: VirtualObject): List<String> = buildList {
+    add("TURN_ON")
+    add("TURN_OFF")
+    if ("SET_SPEED" in obj.availableActions) {
+        addAll(listOf("SET_SPEED_1", "SET_SPEED_2", "SET_SPEED_3"))
     }
+    obj.propertyOptions.forEach { (propertyName, options) ->
+        if (propertyName == "speed" && "SET_SPEED" in obj.availableActions) return@forEach
+        options.forEach { option -> add("SET_PROPERTY:$propertyName:$option") }
+    }
+}
+
+private fun displayPropertyValue(value: Any?): String = when (value) {
+    null -> "Not set"
+    is Double -> if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
+    else -> value.toString()
+}
+
+private data class DeviceStateDraft(
+    val name: String = "",
+    val options: String = "",
+    val initialValue: String = "",
+)
+
+private data class PendingPropertyChange(
+    val obj: VirtualObject,
+    val propertyName: String,
+    val propertyValue: String,
+)
+
+private fun parseDeviceStateDrafts(drafts: List<DeviceStateDraft>): List<DevicePropertyDefinition> =
+    drafts.mapNotNull { draft ->
+        if (draft.name.isBlank() && draft.options.isBlank() && draft.initialValue.isBlank()) return@mapNotNull null
+        require(draft.name.isNotBlank()) { "Enter a name for every additional setting." }
+        val values = draft.options.split(',').map(String::trim).filter(String::isNotBlank)
+        require(values.size >= 2) { "Each additional setting needs at least two allowed values." }
+        require(values.distinctBy(String::lowercase).size == values.size) { "Allowed values must be unique." }
+        require(draft.initialValue.trim() in values) { "Choose an initial value from the allowed values." }
+        require(values.none { ':' in it }) { "Setting values cannot contain a colon." }
+        DevicePropertyDefinition(draft.name.trim(), values, draft.initialValue.trim())
+    }
+
+private fun taskActionLabel(obj: VirtualObject?, action: String): String {
+    if (obj == null) return action
+    if (action.startsWith("SET_PROPERTY:")) {
+        val parts = action.split(":", limit = 3)
+        if (parts.size == 3) {
+            val name = obj.propertyLabels[parts[1]] ?: parts[1].replace('_', ' ').replaceFirstChar { it.uppercase() }
+            return "Set $name to ${parts[2]}"
+        }
+    }
+    if (action.startsWith("SET_SPEED_")) return "Set speed to ${action.removePrefix("SET_SPEED_")}"
+    return action.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+}
 
 @Composable
 private fun RoomPlan(objects: List<VirtualObject>) {
     val roomShape = RoundedCornerShape(18.dp)
     val rowCount = ((objects.size + 1) / 2).coerceAtLeast(1)
+    val rowHeights = (0 until rowCount).map { rowIndex ->
+        val propertyCount = objects.drop(rowIndex * 2).take(2).maxOfOrNull { it.properties.size } ?: 0
+        maxOf(100.dp, 78.dp + (propertyCount * 18).dp)
+    }
+    val overviewHeight = maxOf(210.dp, 46.dp + rowHeights.fold(0.dp) { total, height -> total + height })
     Column {
         Text("Room overview", color = MindSpaceText, fontSize = 15.sp)
         Spacer(Modifier.height(8.dp))
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(maxOf(210.dp, (rowCount * 84 + 50).dp))
+                .height(overviewHeight)
                 .clip(roomShape)
                 .background(Color(0xFFEAF0EB))
                 .border(1.dp, MindSpaceOutline, roomShape),
@@ -453,7 +611,7 @@ private fun RoomPlan(objects: List<VirtualObject>) {
             objects.forEachIndexed { index, obj ->
                 val chipWidth = minOf(132.dp, (maxWidth - 28.dp) / 2)
                 val x = if (index % 2 == 0) 10.dp else maxWidth - chipWidth - 10.dp
-                val y = 34.dp + ((index / 2) * 84).dp
+                val y = 34.dp + rowHeights.take(index / 2).fold(0.dp) { total, height -> total + height }
                 Card(
                     modifier = Modifier.offset(x = x, y = y).width(chipWidth),
                     colors = CardDefaults.cardColors(containerColor = MindSpaceSurface),
@@ -469,6 +627,10 @@ private fun RoomPlan(objects: List<VirtualObject>) {
                         Spacer(Modifier.height(5.dp))
                         Text(obj.name, color = MindSpaceText, fontSize = 10.sp, maxLines = 1)
                         Text(obj.state ?: "Unknown", color = MindSpaceCyan, fontSize = 10.sp)
+                        obj.properties.entries.forEach { (key, value) ->
+                            val label = obj.propertyLabels[key] ?: key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                            Text("$label: ${displayPropertyValue(value)}", color = MindSpaceTextSecondary, fontSize = 9.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -481,6 +643,7 @@ private fun VirtualObjectCard(
     obj: VirtualObject,
     enabled: Boolean,
     onAction: (String) -> Unit,
+    onSetProperty: (String, String) -> Unit,
     onRemove: () -> Unit,
 ) {
     Card(
@@ -495,6 +658,36 @@ private fun VirtualObjectCard(
             Text(obj.objectType, color = MindSpaceTextSecondary, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             Text("State: ${obj.state ?: "Unknown"}", color = MindSpaceCyan)
+            obj.properties.forEach { (propertyName, value) ->
+                val label = obj.propertyLabels[propertyName]
+                    ?: propertyName.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                val options = obj.propertyOptions[propertyName].orEmpty()
+                var expanded by remember(obj.objectId, propertyName) { mutableStateOf(false) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("$label: ${displayPropertyValue(value)}", color = MindSpaceTextSecondary, fontSize = 13.sp)
+                    if (options.isNotEmpty()) {
+                        Box {
+                            TextButton(enabled = enabled, onClick = { expanded = true }) { Text("Change") }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                options.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        enabled = option != displayPropertyValue(value),
+                                        onClick = {
+                                            expanded = false
+                                            onSetProperty(propertyName, option)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             obj.position?.takeIf { it.size >= 2 }?.let { position ->
                 Text(
                     "Room position: (${position[0]}, ${position[1]})",

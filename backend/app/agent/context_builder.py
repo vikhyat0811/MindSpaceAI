@@ -53,12 +53,20 @@ def build_decision_context(
         actions = saved.get("availableActions") or saved.get("available_actions") or []
         if not isinstance(actions, Sequence) or isinstance(actions, (str, bytes)):
             raise ValueError(f"Device '{device_id}' has invalid available actions.")
+        action_names = [str(action).upper() for action in actions]
+        if saved.get("propertyOptions"):
+            action_names.append("SET_PROPERTY")
         devices[device_id] = DecisionDeviceContext(
             name=str(saved.get("name") or device_id),
             device_type=str(saved.get("deviceType") or saved.get("device_type") or "unknown"),
             state=state,
-            available_actions=[str(action).upper() for action in actions],
+            available_actions=action_names,
             properties=properties,
+            property_options={
+                str(key): [str(option) for option in values]
+                for key, values in (saved.get("propertyOptions") or {}).items()
+                if isinstance(values, Sequence) and not isinstance(values, (str, bytes))
+            },
         )
 
     workflow = twin.get("intentWorkflow") or {}

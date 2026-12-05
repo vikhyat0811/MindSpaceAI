@@ -127,6 +127,41 @@ def test_custom_device_type_and_name_can_be_added(monkeypatch):
     assert persisted["device"]["availableActions"] == ["TURN_ON", "TURN_OFF"]
 
 
+def test_added_device_persists_configurable_state_values(monkeypatch):
+    user_id = str(ObjectId())
+    monkeypatch.setattr(
+        routes_virtual_environment,
+        "get_or_create_digital_twin_for_user",
+        lambda _id: {"objectStates": {}},
+    )
+    persisted = {}
+    monkeypatch.setattr(
+        routes_virtual_environment,
+        "add_device_for_user",
+        lambda _user_id, _device_id, device: persisted.update(device) or True,
+    )
+    request = routes_virtual_environment.DeviceCreateRequest(
+        device_type="air conditioner",
+        name="Bedroom AC",
+        additional_states=[
+            routes_virtual_environment.AdditionalDeviceState(
+                name="Mode", options=["Cool", "Heat", "Fan"], initial_value="Cool"
+            ),
+            routes_virtual_environment.AdditionalDeviceState(
+                name="Temperature", options=["20", "22", "24"], initial_value="22"
+            ),
+        ],
+    )
+
+    routes_virtual_environment.add_virtual_device(request, current_user={"_id": user_id})
+
+    assert persisted["state"] == "OFF"
+    assert persisted["availableActions"] == ["TURN_ON", "TURN_OFF", "SET_PROPERTY"]
+    assert persisted["properties"] == {"mode": "Cool", "temperature": "22"}
+    assert persisted["propertyOptions"]["mode"] == ["Cool", "Heat", "Fan"]
+    assert persisted["propertyLabels"]["temperature"] == "Temperature"
+
+
 def test_workflow_mapping_requires_all_devices_and_supported_actions(monkeypatch):
     monkeypatch.setattr(user_routes, "get_or_create_digital_twin_for_user", lambda _id: {"objectStates": _twin_devices()})
 
@@ -138,6 +173,39 @@ def test_workflow_mapping_requires_all_devices_and_supported_actions(monkeypatch
     with pytest.raises(HTTPException) as error:
         user_routes._save_workflow_preferences({"_id": str(ObjectId()), "preferences": {}}, incomplete)
     assert error.value.status_code == 422
+
+
+def test_workflow_mapping_accepts_configured_property_values(monkeypatch):
+    twin = {
+        "objectStates": {
+            "ac_01": {
+                "name": "Bedroom AC",
+                "deviceType": "air_conditioner",
+                "state": "OFF",
+                "availableActions": ["TURN_ON", "TURN_OFF", "SET_PROPERTY"],
+                "properties": {"mode": "Cool"},
+                "propertyOptions": {"mode": ["Cool", "Heat"]},
+            },
+        },
+    }
+    monkeypatch.setattr(user_routes, "get_or_create_digital_twin_for_user", lambda _id: twin)
+    monkeypatch.setattr(user_routes, "save_room_intent_workflow", lambda *_args: True)
+    mapping = IntentWorkflowMapping(
+        device_selection={"LEFT": "ac_01"},
+        device_actions={
+            "ac_01": {
+                "TURN_ON": "RIGHT",
+                "TURN_OFF": "LEFT+LEFT",
+                "SET_PROPERTY:mode:Cool": "LEFT+RIGHT",
+                "SET_PROPERTY:mode:Heat": "RIGHT+LEFT",
+            },
+        },
+        remove_sequence="RIGHT+RIGHT",
+    )
+
+    saved = user_routes._save_workflow_preferences({"_id": str(ObjectId())}, mapping)
+
+    assert saved["device_actions"]["ac_01"]["SET_PROPERTY:mode:Heat"] == "RIGHT+LEFT"
 
 
 def test_intent_sequence_selects_device_then_creates_mapped_task(monkeypatch):
@@ -391,6 +459,47 @@ def test_confirmed_sequence_task_updates_twin_and_writes_action_log(monkeypatch)
     assert twin["objectStates"]["fan_01"]["speed"] == 2
     assert logs[0]["action_type"] == "SET_SPEED"
     assert logs[0]["trigger"] == "eeg_sequence:action-1"
+
+
+def test_configured_property_action_persists_and_logs(monkeypatch):
+    device = {
+        "name": "Bedroom AC",
+        "deviceType": "air_conditioner",
+        "state": "ON",
+        "position": [1.0, 2.0],
+        "availableActions": ["TURN_ON", "TURN_OFF", "SET_PROPERTY"],
+        "properties": {"mode": "Cool"},
+        "propertyOptions": {"mode": ["Cool", "Heat"]},
+        "propertyLabels": {"mode": "Mode"},
+    }
+    twin = {"environmentId": "env-001", "objectStates": {"ac_01": device}, "version": 2}
+    logs = []
+    monkeypatch.setattr(virtual_environment_service, "get_or_create_digital_twin_for_user", lambda *_args: twin)
+
+    def update_state(**kwargs):
+        current = twin["objectStates"][kwargs["device_id"]]
+        assert kwargs["expected_state"] == current["state"]
+        current["state"] = kwargs["state"]
+        current["properties"] = kwargs["properties"]
+        twin["version"] += 1
+        twin["lastExecution"] = kwargs["last_execution"]
+        return True
+
+    monkeypatch.setattr(virtual_environment_service, "update_device_state_for_user", update_state)
+    monkeypatch.setattr(virtual_environment_service, "create_log", lambda **entry: logs.append(entry))
+
+    result = virtual_environment_service.VirtualEnvironmentService("user-1").execute_action(
+        action="SET_PROPERTY",
+        target="ac_01",
+        session_id="session-1",
+        property_name="mode",
+        property_value="Heat",
+    )
+
+    assert result["success"] is True
+    assert twin["objectStates"]["ac_01"]["properties"]["mode"] == "Heat"
+    assert logs[0]["action_type"] == "SET_PROPERTY"
+    assert logs[0]["details"]["properties"]["mode"] == "Heat"
 
 
 def test_custom_device_on_off_execution_uses_the_shared_twin_path(monkeypatch):

@@ -16,6 +16,13 @@ MindSpaceAI is an Android and FastAPI prototype for EEG-based control of a simul
 
 The scanner can also analyze a user-provided room video with YOLOE and return device suggestions. The user reviews the suggestions before importing them into a newly created room; unconfirmed detections are not saved as devices.
 
+New devices start with ON/OFF power states. When adding a device, users can
+optionally define extra settings (for example, speed, mode, or temperature),
+their allowed values, and an initial value. Current values appear in the room
+overview and device details, can be changed with confirmation, and can be mapped
+to EEG intent sequences. These values are simulated and saved with the room's
+Digital Twin.
+
 ## Architecture
 
 | Layer | Main responsibilities |
@@ -55,7 +62,7 @@ The API guide is at **[backend/app/api/README.md](backend/app/api/README.md)**. 
 
 ## Current validation limits
 
-- A representative EEG recording is still needed to validate the complete upload-to-confirmed-action flow with real data.
+- The team has verified generated demonstration EDF files through device selection and task execution; recordings from a representative evaluation set are still needed to assess model accuracy and generalization.
 - The per-block confidence threshold needs calibration against suitable recordings.
 - Room-video detection quality needs evaluation on real walkthrough videos; first use may download model assets.
 - The Android build and full API test collection may require local SDK/Gradle setup and the documented development dependencies.

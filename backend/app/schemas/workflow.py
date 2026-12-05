@@ -24,6 +24,8 @@ class IntentWorkflowResult(BaseModel):
     action_id: str | None = None
     action_type: str | None = None
     action_value: int | None = None
+    property_name: str | None = None
+    property_value: str | None = None
     decision_id: str | None = None
     decision_outcome: str | None = None
     reason_code: str | None = None

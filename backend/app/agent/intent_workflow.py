@@ -92,6 +92,8 @@ def process_intent_sequence(
             "device_id": proposal.device_id,
             "action_type": proposal.action,
             "value": proposal.value,
+            "property_name": proposal.property_name,
+            "property_value": proposal.property_value,
             "session_id": session_id,
             "intent_sequence": list(sequence),
             "block_confidences": list(block_confidences),
@@ -112,12 +114,19 @@ def process_intent_sequence(
                 confirmation_required=False,
             )
             return result
+        action_description = (
+            f"set {proposal.property_name} to {proposal.property_value}"
+            if proposal.action == "SET_PROPERTY"
+            else proposal.action.replace("_", " ").title()
+        )
         result.update(
             status="ACTION_PENDING_CONFIRMATION",
-            message=f"{proposal.action.replace('_', ' ').title()} is mapped for {proposal.device_name}. Review and confirm to execute it in the virtual environment.",
+            message=f"{action_description} is mapped for {proposal.device_name}. Review and confirm to apply it in the virtual environment.",
             action_id=action_id,
             action_type=proposal.action,
             action_value=proposal.value,
+            property_name=proposal.property_name,
+            property_value=proposal.property_value,
             confirmation_required=True,
         )
         return result

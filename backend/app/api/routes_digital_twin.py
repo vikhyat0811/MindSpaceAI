@@ -36,8 +36,11 @@ def _state_response(user_id: str, room_id: str = "room_default") -> DigitalTwinS
             properties={
                 "speed": saved.get("speed"),
                 "position": saved.get("position"),
+                **(saved.get("properties") or {}),
                 "available_actions": saved.get("availableActions") or saved.get("available_actions") or [],
             },
+            property_options=saved.get("propertyOptions") or ({"speed": ["1", "2", "3"]} if saved.get("speed") is not None else {}),
+            property_labels=saved.get("propertyLabels") or ({"speed": "Speed"} if saved.get("speed") is not None else {}),
         ))
 
     return DigitalTwinState(

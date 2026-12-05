@@ -41,6 +41,8 @@ interface ApiService {
     @GET("api/digital-twin/devices/{deviceId}") suspend fun getDigitalTwinDevice(@Path("deviceId") deviceId: String, @Query("room_id") roomId: String): DeviceState
     @POST("api/digital-twin/actions") suspend fun executeDigitalTwinAction(@Body request: DigitalTwinActionRequest): ActionResponse
     @GET("api/virtual-environment") suspend fun getVirtualEnvironment(@Query("room_id") roomId: String): VirtualEnvironmentState
+    @POST("api/virtual-environment/selection/clear")
+    suspend fun clearVirtualEnvironmentSelection(@Query("room_id") roomId: String): SelectionClearResponse
     @GET("api/virtual-environment/device-catalog") suspend fun getDeviceCatalog(): List<DeviceCatalogItem>
     @POST("api/virtual-environment/devices") suspend fun addVirtualDevice(@Query("room_id") roomId: String, @Body request: DeviceCreateRequest): DeviceMutationResponse
     @POST("api/virtual-environment/devices/import")

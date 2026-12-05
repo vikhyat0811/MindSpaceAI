@@ -84,6 +84,13 @@ fun DigitalTwinScreen(repository: MindSpaceRepository, onBack: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(device.name, color = MindSpaceText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 Text(device.deviceType.replace('_', ' '), color = MindSpaceTextSecondary, fontSize = 11.sp)
+                                device.properties
+                                    .filter { (key, value) -> value != null && key !in setOf("position", "available_actions") }
+                                    .forEach { (key, value) ->
+                                        val label = device.propertyLabels[key]
+                                            ?: key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                                        Text("$label: $value", color = MindSpaceTextSecondary, fontSize = 11.sp)
+                                    }
                             }
                             StatusPill(device.state, device.state.equals("ON", ignoreCase = true))
                         }

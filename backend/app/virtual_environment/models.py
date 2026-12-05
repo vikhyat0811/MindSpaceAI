@@ -10,6 +10,8 @@ class VirtualObject:
     position: Optional[Tuple[float, float]] = None
     state: Optional[str] = None
     properties: Dict[str, object] = field(default_factory=dict)
+    property_options: Dict[str, List[str]] = field(default_factory=dict)
+    property_labels: Dict[str, str] = field(default_factory=dict)
     available_actions: List[str] = field(default_factory=list)
 
 

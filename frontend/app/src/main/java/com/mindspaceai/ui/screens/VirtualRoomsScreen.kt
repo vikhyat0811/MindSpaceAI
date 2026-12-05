@@ -35,6 +35,7 @@ fun VirtualRoomsScreen(
     var renameValue by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<VirtualRoomSummary?>(null) }
     var creatingScanRoom by remember { mutableStateOf(false) }
+    var openingRoom by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -103,10 +104,30 @@ fun VirtualRoomsScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            repository.saveActiveRoom(room.roomId)
-                            onOpenRoom(room.roomId)
-                        }) { Text(if (digitalTwins) "Open Digital Twin" else "Open room") }
+                        Button(
+                            enabled = !openingRoom,
+                            onClick = {
+                                if (digitalTwins) {
+                                    repository.saveActiveRoom(room.roomId)
+                                    onOpenRoom(room.roomId)
+                                } else {
+                                    scope.launch {
+                                        openingRoom = true
+                                        error = null
+                                        try {
+                                            // Clear stale selection left by an app shutdown before entering the room.
+                                            repository.clearVirtualEnvironmentSelection(room.roomId)
+                                            repository.saveActiveRoom(room.roomId)
+                                            onOpenRoom(room.roomId)
+                                        } catch (exception: Exception) {
+                                            error = exception.message ?: "Unable to open the room. Try again."
+                                        } finally {
+                                            openingRoom = false
+                                        }
+                                    }
+                                }
+                            },
+                        ) { Text(if (openingRoom && !digitalTwins) "Opening..." else if (digitalTwins) "Open Digital Twin" else "Open room") }
                         TextButton(onClick = {
                             renameValue = room.name
                             renamingRoom = room

@@ -209,10 +209,29 @@ def set_selected_device_for_user(user_id, device_id, room_id=None, expected_vers
     query = {"userId": to_object_id(user_id), "roomId": room["roomId"]}
     version = expected_version if expected_version is not None else room.get("version")
     query["version"] = version if version is not None else {"$exists": False}
+    query["pendingSequenceAction.status"] = {"$ne": "EXECUTING"}
     result = get_database()[COLLECTION].update_one(
         query,
         {"$set": {"selectedDeviceId": device_id, "lastUpdated": utc_now()},
          "$unset": {"pendingSequenceAction": ""}, "$inc": {"version": 1}},
+    )
+    return result.matched_count == 1
+
+
+def clear_selected_device_for_user(user_id, room_id=None, expected_version=None) -> bool:
+    """Clear the active room selection and any unconfirmed room action."""
+    room = get_or_create_digital_twin_for_user(user_id, room_id)
+    query = {"userId": to_object_id(user_id), "roomId": room["roomId"]}
+    version = expected_version if expected_version is not None else room.get("version")
+    query["version"] = version if version is not None else {"$exists": False}
+    query["pendingSequenceAction.status"] = {"$ne": "EXECUTING"}
+    result = get_database()[COLLECTION].update_one(
+        query,
+        {
+            "$unset": {"selectedDeviceId": "", "pendingSequenceAction": ""},
+            "$set": {"lastUpdated": utc_now()},
+            "$inc": {"version": 1},
+        },
     )
     return result.matched_count == 1
 
@@ -248,8 +267,8 @@ def claim_pending_sequence_action(user_id, action_id, room_id=None):
     return serialize_document(doc) if doc else None
 
 
-def update_device_state_for_user(user_id, device_id, state, expected_state, speed=None, last_execution=None,
-                                 expected_version=None, room_id=None) -> bool:
+def update_device_state_for_user(user_id, device_id, state, expected_state, speed=None, properties=None,
+                                 last_execution=None, expected_version=None, room_id=None) -> bool:
     if not device_id or "." in device_id or "\x00" in device_id or device_id.startswith("$"):
         raise ValueError("Invalid device ID.")
     if state not in {"ON", "OFF"} or expected_state not in {"ON", "OFF"}:
@@ -258,6 +277,10 @@ def update_device_state_for_user(user_id, device_id, state, expected_state, spee
     path = f"objectStates.{device_id}"
     fields = {f"{path}.state": state, "lastUpdated": utc_now()}
     if speed is not None: fields[f"{path}.speed"] = speed
+    if properties is not None:
+        fields[f"{path}.properties"] = properties
+        if "speed" in properties:
+            fields[f"{path}.speed"] = properties["speed"]
     if last_execution is not None: fields["lastExecution"] = last_execution
     query = {"userId": to_object_id(user_id), "roomId": room["roomId"], f"{path}.state": expected_state}
     if expected_version is not None: query["version"] = expected_version

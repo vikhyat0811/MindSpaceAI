@@ -29,6 +29,7 @@ class DecisionDeviceContext(BaseModel):
     state: Literal["ON", "OFF"]
     available_actions: list[str] = Field(default_factory=list, max_length=32)
     properties: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    property_options: dict[str, list[str]] = Field(default_factory=dict, max_length=32)
 
 
 class RecentActionContext(BaseModel):
@@ -83,8 +84,10 @@ class AgentDecisionProposal(BaseModel):
     outcome: DecisionOutcome
     device_id: str | None = Field(default=None, max_length=100)
     device_name: str | None = Field(default=None, max_length=120)
-    action: Literal["TURN_ON", "TURN_OFF", "SET_SPEED"] | None = None
+    action: Literal["TURN_ON", "TURN_OFF", "SET_SPEED", "SET_PROPERTY"] | None = None
     value: int | None = Field(default=None, ge=1, le=3)
+    property_name: str | None = Field(default=None, max_length=40)
+    property_value: str | None = Field(default=None, max_length=40)
     confirmation_required: bool
     reason_code: str = Field(..., min_length=1, max_length=64)
     explanation: str = Field(..., min_length=1, max_length=240)
@@ -96,6 +99,8 @@ class AgentDecisionProposal(BaseModel):
                 raise ValueError("Action proposals require a target, an action, and confirmation.")
             if self.action == "SET_SPEED" and self.value is None:
                 raise ValueError("SET_SPEED proposals require a speed value.")
+            if self.action == "SET_PROPERTY" and (self.property_name is None or self.property_value is None):
+                raise ValueError("SET_PROPERTY proposals require a setting name and value.")
         if self.outcome in {"PROPOSE_SELECTION", "PROPOSE_DESELECTION"}:
             if self.device_id is None or self.action is not None or self.confirmation_required:
                 raise ValueError("Selection proposals require a target and cannot execute a device action.")
@@ -103,4 +108,6 @@ class AgentDecisionProposal(BaseModel):
             raise ValueError("Non-action decisions cannot include an executable action.")
         if self.action != "SET_SPEED" and self.value is not None:
             raise ValueError("Only SET_SPEED proposals may contain an action value.")
+        if self.action != "SET_PROPERTY" and (self.property_name is not None or self.property_value is not None):
+            raise ValueError("Only SET_PROPERTY proposals may contain a setting name and value.")
         return self
