@@ -1,0 +1,25 @@
+{
+    "model": "EEGNeX",
+    "best_epoch": 32,
+    "validation_accuracy": 0.9097222222222222,
+    "validation_macro_f1": 0.9097178683385581,
+    "test_accuracy": 0.8611111111111112,
+    "test_macro_f1": 0.8611058186945091,
+    "test_confusion_matrix": [
+        [
+            562,
+            86
+        ],
+        [
+            94,
+            554
+        ]
+    ],
+    "num_training_samples": 864,
+    "num_validation_samples": 432,
+    "num_test_samples": 1296,
+    "num_channels": 20,
+    "num_time_samples": 1000,
+    "sampling_rate": 250,
+    "epoch_seconds": 4
+}
